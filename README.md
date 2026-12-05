@@ -59,7 +59,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 | Models | GPU `llama-server` build, llama-swap, both GGUFs | the same; llama-swap in `C:\llama-swap` |
 | Shell for agents | bash 4+ with coreutils and `curl` | Git for Windows (Git Bash), set Pi's `shellPath` |
 | Feed and checks | Python 3 (stdlib) as `python3` | Python 3 as `python`; `windows\bin\python3` maps it |
-| `--tui` (optional) | built-in `curses` | `pip install windows-curses` |
+| `--tui` (optional, [TUI](docs/TUI.md)) | built-in `curses` | `pip install windows-curses` |
 | `--tmux` (optional) | `tmux` | not available |
 | Web search (optional) | Firecrawl MCP + `pi-mcp-adapter` | the same |
 
@@ -69,14 +69,14 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 
 | Path | What |
 |---|---|
-| `linux/` | bash launchers, `pi-feed.py`, Linux environment example, llama-swap config + systemd unit |
+| `linux/` | bash launchers, `pi-feed.py`, `pi-loop-tui` + `pitui/` (full-screen view, with tests), Linux environment example, llama-swap config + systemd unit |
 | `windows/` | `pi-loop.cmd` (runs the bash scripts under Git Bash), `bin/` shims, Windows TUI |
 | `launchers/` | Windows `pi-plan`, `pi-review`, `pi-exec`, `pi-pe`, `pi-stop`, `ensure-server.ps1` |
 | `prompts/` | planner, reviewer, executor and code-reviewer role rules, plus `environment.example.md` |
 | `llama-swap/` | `config.yaml` with both models' tuned flags; `redstrata/` serve/stop scripts and engine config for Inkling |
 | `pi-config/` | Pi provider/model definitions and compaction settings |
 | `patches/` | fix for pi-loop-police's loop recovery silently ending the session |
-| `docs/` | [WORKFLOW](docs/WORKFLOW.md) · [MODELS](docs/MODELS.md) · [TUNING](docs/TUNING.md) · [HARDWARE](docs/HARDWARE.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) |
+| `docs/` | [WORKFLOW](docs/WORKFLOW.md) · [MODELS](docs/MODELS.md) · [TUNING](docs/TUNING.md) · [HARDWARE](docs/HARDWARE.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) · [TUI](docs/TUI.md) |
 
 <p><img src=".github/assets/section-notes.png" alt="06 Notes" width="100%"></p>
 
