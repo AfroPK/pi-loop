@@ -1,6 +1,6 @@
 # llama.cpp on an RX 6000 card (gfx1031) under Windows
 
-> Numbers below for Swift 27B and Ornith 9B are from the previous all-VRAM pair. The current pair's flags and numbers (Qwen4 with experts in RAM, Inkling on RedStrata) are in `llama-swap/config.yaml` and docs/MODELS.md.
+> Numbers below for Swift 27B and Ornith 9B are from the previous all-VRAM pair. The current setup's flags and numbers (Qwen4 with experts in RAM for every role; optional Inkling executor on RedStrata) are in `llama-swap/config.yaml` and docs/MODELS.md.
 
 The official llama.cpp `win-rocm` release bundles a ROCm runtime that doesn't list gfx1031 (RX 6700/6750 XT) as a
 device. What worked:

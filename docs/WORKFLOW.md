@@ -36,7 +36,7 @@ predictable ways, and the workflow closes each one.
 - With Swift, higher thinking (high/xhigh) did not review better than medium. Qwen4 runs at high because its medium
   is only a ~4K-token thinking budget.
 
-**Executor** (`executor.md`, Inkling 2 Mini, thinking low; Ornith 9B before 2026-12-05)
+**Executor** (`executor.md`, Qwen4 35B-A3B, thinking medium; Inkling 2 Mini briefly on 2026-12-05, Ornith 9B before)
 - Follows the plan, ticks a box only with proof, and lets corrections override listings.
 - Bounds every command with `timeout` and `| tail`. It must never use `find /`: one model walked the whole disk for
   hours.

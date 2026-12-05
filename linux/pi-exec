@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# EXECUTOR: Inkling 2 Mini on RedStrata (llama-swap id inkling2-mini-redstrata, 200K) at thinking low, full tools.
+# EXECUTOR: Qwen4 35B-A3B, the planner's model (llama-swap id qwen4-35b-iq4xs-local, 64K) at thinking medium, full tools.
 # Follows PLAN.md step by step, ticks boxes only with proof, writes to ## Blockers when stuck.
 # Usage: pi-exec [pi args]   (in the folder where pi-plan wrote PLAN.md; -p: non-interactive, limit PI_EXEC_TIMEOUT 1800 s)
-# Coming from the planner costs one llama-swap model swap.
+# Same model as the planner, so no llama-swap model swap. Inkling 2 Mini on RedStrata is the alternative (docs/MODELS.md).
 set -u
 source "$(dirname "$(readlink -f "$0")")/_common.sh"
-MODEL_ID=${PI_EXEC_SWAP_ID:-inkling2-mini-redstrata}; PI_MODEL=${PI_EXEC_MODEL:-inkling/inkling2-mini-redstrata}   # per-machine override: ~/.config/pi-local/env
+MODEL_ID=${PI_EXEC_SWAP_ID:-qwen4-35b-iq4xs-local}; PI_MODEL=${PI_EXEC_MODEL:-qwen4/qwen4-35b-iq4xs-local}   # per-machine override: ~/.config/pi-local/env
 [ -f PLAN.md ] || { echo "No PLAN.md in $PWD - run pi-plan \"task\" here first."; exit 1; }
 # Snapshot the project once per plan so pi-code-review can diff what this plan changed (a rerun keeps the first one)
 if [ ! -d PLAN.base ]; then
@@ -14,4 +14,4 @@ fi
 ensure_server "$MODEL_ID" || exit 1
 PI_EXCLUDE_TOOLS="${PI_EXEC_EXCLUDE_TOOLS-${PI_EXCLUDE_TOOLS:-}}"   # the executor may keep tools (e.g. MCP) the planner may not
 prompt_args executor.md || exit 1
-run_pi exec "${PI_EXEC_TIMEOUT:-1800}" --model "$PI_MODEL" --thinking low --no-skills "${P[@]}" --name exec @PLAN.md "${PI_EXEC_MSG:-Execute PLAN.md now, step by step.}" "$@"
+run_pi exec "${PI_EXEC_TIMEOUT:-1800}" --model "$PI_MODEL" --thinking "${PI_EXEC_THINKING:-medium}" --no-skills "${P[@]}" --name exec @PLAN.md "${PI_EXEC_MSG:-Execute PLAN.md now, step by step.}" "$@"

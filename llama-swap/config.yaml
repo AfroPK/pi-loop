@@ -1,7 +1,8 @@
 # llama-swap on :8080: one OpenAI-compatible endpoint for every local model. A request's "model" picks which
 # server runs, and only one runs at a time (a 12 GB card holds one of these, not both).
 # Edit the macros at the top for your paths. Model IDs must match the launchers' MODEL_ID and Pi's models.json.
-# Since 2026-12-05 the pair is Qwen4 35B-A3B (planner + reviewers) and Inkling 2 Mini on RedStrata (executor).
+# Since 2026-12-05 Qwen4 35B-A3B does every role (planner, reviewers, executor), so the loop never swaps models.
+# Inkling 2 Mini on RedStrata stays below as an optional executor (set PI_EXEC_* in ~/.config/pi-local/env).
 # The previous all-VRAM pair (Swift 1.5 27B + Ornith 1.5 9B) is in git history and docs/MODELS.md.
 healthCheckTimeout: 600
 logLevel: info
@@ -32,7 +33,7 @@ models:
       --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --parallel 1 --jinja --no-mmproj
       ${mtp2} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
 
-  # EXECUTOR: Inkling 2 Mini Q4_0 + DSpark drafter on RedStrata (0FL01/RedStrata, strata-poly) inside WSL2, 200K q8_0.
+  # OPTIONAL EXECUTOR: Inkling 2 Mini Q4_0 + DSpark drafter on RedStrata (0FL01/RedStrata, strata-poly) inside WSL2, 200K q8_0.
   # Measured: 44-46 tok/s short, 40 at 16K, ~509 tok/s prompt reading. RDNA2 needs a custom WSL ROCm runtime
   # (docs/HARDWARE.md). The scripts in llama-swap/redstrata/ go into ~/RedStrata in WSL. Killing wsl.exe does not stop
   # the Linux server, so cmdStop runs stop-swap.sh inside WSL. Change "Ubuntu" / "YOU" to your distro and user.

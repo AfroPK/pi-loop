@@ -1,7 +1,7 @@
 # llama-swap on Linux, 127.0.0.1:8080. One model runs at a time; a request's "model" picks it.
 # Edit the server and models macros for your paths. Ids must match the launchers' MODEL_ID and Pi's models.json.
 # RX 6000 (gfx1031) on ROCm needs HSA_OVERRIDE_GFX_VERSION=10.3.0 and, on ROCm 7.1, the flash-attn fix in docs/HARDWARE.md.
-# 2026-12-05: the pair is now Qwen4 35B-A3B (planner + reviewers) + Inkling 2 Mini on RedStrata (executor). Both were
+# 2026-12-05: Qwen4 35B-A3B does every role; Inkling 2 Mini on RedStrata is an optional executor. Both were
 # measured on Windows (see llama-swap/config.yaml); these Linux entries use the same flags but were not re-measured on
 # Linux. The previous Swift 27B + Ornith 9B entries (measured on Linux) are in git history.
 healthCheckTimeout: 600
@@ -31,7 +31,7 @@ models:
       --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --no-mmproj
       --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
 
-  # EXECUTOR: Inkling 2 Mini Q4_0 + DSpark on RedStrata (0FL01/RedStrata, strata-poly), 200K q8_0. On native Linux
+  # OPTIONAL EXECUTOR: Inkling 2 Mini Q4_0 + DSpark on RedStrata (0FL01/RedStrata, strata-poly), 200K q8_0. On native Linux
   # the stock ROCm runtime works; put llama-swap/redstrata/*.sh and the .json into ~/RedStrata.
   "inkling2-mini-redstrata":
     name: "Inkling 2 Mini Q4_0 (RedStrata + DSpark, 200K)"

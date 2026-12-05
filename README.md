@@ -13,10 +13,10 @@
 
 **`{ pi-loop }`**: a plan → review → exec → code-review loop that runs entirely on local inference, on one 12 GB GPU.
 
-No cloud API, no keys. Qwen4 35B-A3B writes a verified plan, a fresh Qwen4 session reviews it, and Inkling 2 Mini executes it slice by slice. Both are mixture-of-experts models with their experts partly in system RAM, and llama-swap swaps between them on demand.
+No cloud API, no keys. Qwen4 35B-A3B does every role: it writes a verified plan, then fresh Qwen4 sessions review it, execute it slice by slice, and review the code. It is a mixture-of-experts model with its experts partly in system RAM. Because one model does all four roles, the loop never waits for llama-swap to swap models.
 
 > [!NOTE]
-> Needs a llama.cpp `llama-server` build for your GPU (b13002+ for Qwen4), llama-swap, [RedStrata](https://github.com/0FL01/RedStrata) for Inkling (inside WSL2 on Windows), and ~32 GB of RAM. Tested on an AMD RX 6750 XT 12 GB on ROCm; NVIDIA 12 GB should work with a CUDA build but is untested here.
+> Needs a llama.cpp `llama-server` build for your GPU (b13002+ for Qwen4), llama-swap and ~32 GB of RAM. [RedStrata](https://github.com/0FL01/RedStrata) (WSL2 on Windows) is only needed for the optional Inkling executor. Tested on an AMD RX 6750 XT 12 GB on ROCm; NVIDIA 12 GB should work with a CUDA build but is untested here.
 
 <p><img src=".github/assets/section-how-it-works.png" alt="02 How it works" width="100%"></p>
 
@@ -25,25 +25,25 @@ No cloud API, no keys. Qwen4 35B-A3B writes a verified plan, a fresh Qwen4 sessi
    │
    ├─ pi-plan    Qwen4 35B-A3B (IQ4_XS + MTP, 64K ctx)    thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
    ├─ pi-review  Qwen4 35B-A3B, fresh session              thinking high  → appends ### REVIEW CORRECTIONS
-   ├─ pi-exec    Inkling 2 Mini (Q4_0 + DSpark, 200K ctx)  thinking low   → edits code, ticks boxes, runs Verify
+   ├─ pi-exec    Qwen4 35B-A3B, fresh session              thinking medium → edits code, ticks boxes, runs Verify
    └─ pi-code-review  Qwen4, fresh session                 thinking high  → PLAN.review.md; proven bugs become
                                                                             a fix slice at the top of PLAN.next.md
-                 ▲ llama-swap swaps models — only one fits in 12 GB at a time
+                 ▲ one model for every role, so llama-swap never swaps mid-loop
 ```
 
-Qwen4 uses its own multi-token prediction head (`draft-mtp`) and Inkling a DSpark drafter: Qwen4 32-37 tok/s with ~650-770 tok/s prompt reading, Inkling 44-46 tok/s with ~500 tok/s prompt reading. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
+Qwen4 uses its own multi-token prediction head (`draft-mtp`): 32-37 tok/s with ~650-770 tok/s prompt reading. A swap to a second executor model and back cost 35 s + 68 s per slice, plus re-reading the prompt, so the executor is Qwen4 too. Inkling 2 Mini on RedStrata (200K context) is still configured as an alternative executor: set `PI_EXEC_MODEL`/`PI_EXEC_SWAP_ID` in `~/.config/pi-local/env`. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
 
 <p><img src=".github/assets/section-quick-start.png" alt="03 Quick start" width="100%"></p>
 
-**Needs:** Node.js 22+ · Git for Windows · a GPU llama.cpp build (b13002+) · llama-swap · RedStrata (WSL2 on Windows) · both GGUFs · ~32 GB RAM
+**Needs:** Node.js 22+ · Git for Windows · a GPU llama.cpp build (b13002+) · llama-swap · the Qwen4 GGUF · ~32 GB RAM
 
 ```bash
 npm i -g @earendil-works/pi-coding-agent
 # llama-swap: unzip to C:\llama-swap
 ```
 
-1. Download the models: planner/reviewer `unsloth/Qwen4-35B-A3B-GGUF` (both `UD-IQ4_XS` shards) and, inside WSL, executor Inkling 2 Mini `Q4_0` plus its DSpark drafter for RedStrata (see `llama-swap/redstrata/`). `HF_XET_HIGH_PERFORMANCE=1 hf download ...` is much faster than plain downloads.
-2. Copy `llama-swap/config.yaml` and `start-llama-swap.bat` to `C:\llama-swap`, set the `server` and `models` macros and the WSL distro/user to yours. Copy `llama-swap/redstrata/*` into `~/RedStrata` in WSL.
+1. Download the model: `unsloth/Qwen4-35B-A3B-GGUF` (both `UD-IQ4_XS` shards). Optional alternative executor: inside WSL, Inkling 2 Mini `Q4_0` plus its DSpark drafter for RedStrata (see `llama-swap/redstrata/`). `HF_XET_HIGH_PERFORMANCE=1 hf download ...` is much faster than plain downloads.
+2. Copy `llama-swap/config.yaml` and `start-llama-swap.bat` to `C:\llama-swap`, set the `server` and `models` macros to yours (and the WSL distro/user, and copy `llama-swap/redstrata/*` into `~/RedStrata` in WSL, only for Inkling).
 3. Merge `pi-config/models.json` into `%USERPROFILE%\.pi\agent\models.json` and the relevant keys of `settings.example.json` into `settings.json`. Set `"shellPath"` to Git's `bash.exe`. `pi --list-models` must show `qwen4-35b-iq4xs-local` and `inkling2-mini-redstrata`.
 4. Copy `launchers/` and `prompts/` into one folder on your PATH, rename `environment.example.md` to `environment.md` and edit it for your PC.
 5. Recommended: install `pi-loop-police@1.14.1` and apply `patches/pi-loop-police-1.14.1-recovery.patch`.
@@ -83,7 +83,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 - llama-swap holds one model at a time for everyone using it — don't run two jobs at once.
 - Model IDs live in three places and must match: the launchers, llama-swap's `config.yaml`, and Pi's `models.json`.
 - A plain `pi-loop` resumes wherever the files on disk say, after a stop or Ctrl-C. `--tmux` doesn't work on Windows.
-- 2026-12-05: switched from Swift 1.5 27B + Ornith 1.5 9B (both all-VRAM) to Qwen4 + Inkling; the old pair is in git history and [MODELS](docs/MODELS.md). The full loop has not been re-run on the new pair yet.
+- 2026-12-05: switched from Swift 1.5 27B + Ornith 1.5 9B (both all-VRAM) to Qwen4 + Inkling; the old pair is in git history and [MODELS](docs/MODELS.md). Later the same day the executor moved to Qwen4 as well, so the loop has no model swaps. The full loop has not been re-run on Qwen4 yet.
 - First run (previous Swift + Ornith pair) on a two-slice todo CLI: 8/8 tests, every command and error path correct. The first code review found a real pass-counter bug and missed a ko-rule bug, with no false findings.
 - MIT for the scripts and prompts. The models have their own licences.
 
