@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# EXECUTOR: Ornith 1.5 9B (llama-swap id ornith9b-q8) at thinking low, full tools.
+# EXECUTOR: Inkling 2 Mini on RedStrata (llama-swap id inkling2-mini-redstrata, 200K) at thinking low, full tools.
 # Follows PLAN.md step by step, ticks boxes only with proof, writes to ## Blockers when stuck.
 # Usage: pi-exec [pi args]   (in the folder where pi-plan wrote PLAN.md; -p: non-interactive, limit PI_EXEC_TIMEOUT 1800 s)
 # Coming from the planner costs one llama-swap model swap.
 set -u
 source "$(dirname "$(readlink -f "$0")")/_common.sh"
-MODEL_ID=${PI_EXEC_SWAP_ID:-ornith9b-q8}; PI_MODEL=${PI_EXEC_MODEL:-ornith/ornith9b-q8}   # per-machine override: ~/.config/pi-local/env
+MODEL_ID=${PI_EXEC_SWAP_ID:-inkling2-mini-redstrata}; PI_MODEL=${PI_EXEC_MODEL:-inkling/inkling2-mini-redstrata}   # per-machine override: ~/.config/pi-local/env
 [ -f PLAN.md ] || { echo "No PLAN.md in $PWD - run pi-plan \"task\" here first."; exit 1; }
 # Snapshot the project once per plan so pi-code-review can diff what this plan changed (a rerun keeps the first one)
 if [ ! -d PLAN.base ]; then

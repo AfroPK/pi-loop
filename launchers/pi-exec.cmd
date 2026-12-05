@@ -1,11 +1,11 @@
 @echo off
-REM EXECUTOR: Ornith 1.5 9B Q8 (llama-swap id ornith9b-q8, 80K ctx, ~62 tok/s) at thinking low, full tools.
+REM EXECUTOR: Inkling 2 Mini on RedStrata/WSL (llama-swap id inkling2-mini-redstrata, 200K ctx, ~45 tok/s) at thinking low, full tools.
 REM Follows PLAN.md step by step, ticks boxes only with proof, writes to ## Blockers when stuck.
 REM Usage: pi-exec [pi args]   (in the folder where pi-plan wrote PLAN.md; add -p to run non-interactively)
 REM Coming from the planner costs one llama-swap model swap (~35-40 s).
 setlocal
-set "MODEL_ID=ornith9b-q8"
-set "PI_MODEL=ornith/ornith9b-q8"
+set "MODEL_ID=inkling2-mini-redstrata"
+set "PI_MODEL=inkling/inkling2-mini-redstrata"
 if not exist "PLAN.md" (
     echo No PLAN.md in %CD% - run pi-plan "task" here first.
     exit /b 1

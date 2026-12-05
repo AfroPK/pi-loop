@@ -17,25 +17,26 @@ predictable ways, and the workflow closes each one.
 
 ## The three roles
 
-**Planner** (`planner.md`, Swift 27B, thinking medium; tools read/grep/find/ls/write/edit/bash)
+**Planner** (`planner.md`, Qwen4 35B-A3B, thinking high; Swift 27B at medium before 2026-12-05; tools read/grep/find/ls/write/edit/bash)
 - *Small scope first.* One plan covers at most 3 requirements, 5 steps and ~150 changed lines. Anything bigger goes to
   `PLAN.next.md`. Every big plan in testing shipped untested, broken code.
 - *Quote, don't claim.* Every fact in Context carries the literal output of a command it ran.
 - *Rehearsal.* It applies the plan in `PLAN.rehearsal/` and runs Verify there. Don't trust a "Rehearsed" line on its
   own: one planner wrote a fabricated rehearsal with invented outputs. Check `PLAN.notes.md` for the real output.
 - *Mandatory logging.* Every feature emits a named log line to `logs/run.log`, and a `--selftest` mode exercises it.
-  Verify then greps the log. This is how a 9B executor proves something ran, instead of claiming it.
+  Verify then greps the log. This is how a small executor proves something ran, instead of claiming it.
 - *No vague steps.* A step that names only a file and a goal is invalid. Each step needs either a unique anchor plus
   the exact code, or "Copy PLAN.files/X to X".
 
-**Reviewer** (`reviewer.md`, a fresh Swift session, thinking medium)
+**Reviewer** (`reviewer.md`, a fresh Qwen4 session, thinking high)
 - Reviews the code *as it will be*: the PLAN.files/ versions, not the old files (otherwise it raises false alarms).
 - Every finding needs a proof command and its output. With no evidence, the finding is dropped.
 - It may only ADD a corrections block and one step above `## Verify`. In an earlier version it deleted and renumbered
   the plan's steps.
-- Testing found that higher thinking (high/xhigh) did not review better than medium.
+- With Swift, higher thinking (high/xhigh) did not review better than medium. Qwen4 runs at high because its medium
+  is only a ~4K-token thinking budget.
 
-**Executor** (`executor.md`, Ornith 9B, thinking low)
+**Executor** (`executor.md`, Inkling 2 Mini, thinking low; Ornith 9B before 2026-12-05)
 - Follows the plan, ticks a box only with proof, and lets corrections override listings.
 - Bounds every command with `timeout` and `| tail`. It must never use `find /`: one model walked the whole disk for
   hours.

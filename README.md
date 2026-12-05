@@ -13,38 +13,38 @@
 
 **`{ pi-loop }`**: a plan → review → exec → code-review loop that runs entirely on local inference, on one 12 GB GPU.
 
-No cloud API, no keys. A 27B thinking model writes a verified plan, a fresh session of the same model reviews it, and a 9B coder executes it slice by slice. Both models fit fully in VRAM and llama-swap swaps between them on demand.
+No cloud API, no keys. Qwen4 35B-A3B writes a verified plan, a fresh Qwen4 session reviews it, and Inkling 2 Mini executes it slice by slice. Both are mixture-of-experts models with their experts partly in system RAM, and llama-swap swaps between them on demand.
 
 > [!NOTE]
-> Needs a llama.cpp `llama-server` build for your GPU, llama-swap, and both GGUFs. Tested on an AMD RX 6750 XT 12 GB on ROCm; NVIDIA 12 GB should work with a CUDA build but is untested here.
+> Needs a llama.cpp `llama-server` build for your GPU (b13002+ for Qwen4), llama-swap, [RedStrata](https://github.com/0FL01/RedStrata) for Inkling (inside WSL2 on Windows), and ~32 GB of RAM. Tested on an AMD RX 6750 XT 12 GB on ROCm; NVIDIA 12 GB should work with a CUDA build but is untested here.
 
 <p><img src=".github/assets/section-how-it-works.png" alt="02 How it works" width="100%"></p>
 
 ```
  pi-pe "task"
    │
-   ├─ pi-plan    Swift 1.5 27B (IQ2_XS + MTP, 48K ctx)  thinking medium  → PLAN.md, PLAN.files/, PLAN.notes.md
-   ├─ pi-review  Swift 1.5 27B, fresh session            thinking medium  → appends ### REVIEW CORRECTIONS
-   ├─ pi-exec    Ornith 1.5 9B (Q8_0 + MTP, 80K ctx)     thinking low     → edits code, ticks boxes, runs Verify
-   └─ pi-code-review  Swift 27B, fresh session          thinking medium  → PLAN.review.md; proven bugs become
-                                                                           a fix slice at the top of PLAN.next.md
-                 ▲ llama-swap swaps models (~30–40 s) — only one fits in 12 GB at a time
+   ├─ pi-plan    Qwen4 35B-A3B (IQ4_XS + MTP, 64K ctx)    thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
+   ├─ pi-review  Qwen4 35B-A3B, fresh session              thinking high  → appends ### REVIEW CORRECTIONS
+   ├─ pi-exec    Inkling 2 Mini (Q4_0 + DSpark, 200K ctx)  thinking low   → edits code, ticks boxes, runs Verify
+   └─ pi-code-review  Qwen4, fresh session                 thinking high  → PLAN.review.md; proven bugs become
+                                                                            a fix slice at the top of PLAN.next.md
+                 ▲ llama-swap swaps models — only one fits in 12 GB at a time
 ```
 
-Both GGUFs carry their own multi-token prediction head, so `draft-mtp` speeds up decoding with no separate draft model: 27B ~41 tok/s, 9B ~62 tok/s. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
+Qwen4 uses its own multi-token prediction head (`draft-mtp`) and Inkling a DSpark drafter: Qwen4 32-37 tok/s with ~650-770 tok/s prompt reading, Inkling 44-46 tok/s with ~500 tok/s prompt reading. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
 
 <p><img src=".github/assets/section-quick-start.png" alt="03 Quick start" width="100%"></p>
 
-**Needs:** Node.js 22+ · Git for Windows · a GPU llama.cpp build · llama-swap · both GGUFs
+**Needs:** Node.js 22+ · Git for Windows · a GPU llama.cpp build (b13002+) · llama-swap · RedStrata (WSL2 on Windows) · both GGUFs · ~32 GB RAM
 
 ```bash
 npm i -g @earendil-works/pi-coding-agent
 # llama-swap: unzip to C:\llama-swap
 ```
 
-1. Download the models: planner/reviewer `ukisai/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF` (`...-IQ2_XS-mtp.gguf`, 8.8 GB) and executor `ornith-ai/Ornith-1.5-9B-GGUF` (`Ornith-1.5-9B-Q8_0.gguf`, 9.8 GB).
-2. Copy `llama-swap/config.yaml` and `start-llama-swap.bat` to `C:\llama-swap`, set the `server` and `models` macros to your paths.
-3. Merge `pi-config/models.json` into `%USERPROFILE%\.pi\agent\models.json` and the relevant keys of `settings.example.json` into `settings.json`. Set `"shellPath"` to Git's `bash.exe`. `pi --list-models` must show `swift27-xs-64k` and `ornith9b-q8`.
+1. Download the models: planner/reviewer `unsloth/Qwen4-35B-A3B-GGUF` (both `UD-IQ4_XS` shards) and, inside WSL, executor Inkling 2 Mini `Q4_0` plus its DSpark drafter for RedStrata (see `llama-swap/redstrata/`). `HF_XET_HIGH_PERFORMANCE=1 hf download ...` is much faster than plain downloads.
+2. Copy `llama-swap/config.yaml` and `start-llama-swap.bat` to `C:\llama-swap`, set the `server` and `models` macros and the WSL distro/user to yours. Copy `llama-swap/redstrata/*` into `~/RedStrata` in WSL.
+3. Merge `pi-config/models.json` into `%USERPROFILE%\.pi\agent\models.json` and the relevant keys of `settings.example.json` into `settings.json`. Set `"shellPath"` to Git's `bash.exe`. `pi --list-models` must show `qwen4-35b-iq4xs-local` and `inkling2-mini-redstrata`.
 4. Copy `launchers/` and `prompts/` into one folder on your PATH, rename `environment.example.md` to `environment.md` and edit it for your PC.
 5. Recommended: install `pi-loop-police@1.14.1` and apply `patches/pi-loop-police-1.14.1-recovery.patch`.
 6. In a project folder: `pi-pe "Add a --json flag to report.py that prints the summary as JSON, with a unittest"`.
@@ -63,7 +63,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 | `--tmux` (optional) | `tmux` | not available |
 | Web search (optional) | Firecrawl MCP + `pi-mcp-adapter` | the same |
 
-On Linux, Swift fits 64K and Ornith Q6_K runs 160K (77 tok/s short, 735 tok/s prefill). `linux/` has the bash launchers and a systemd user unit.
+`linux/` has the bash launchers, a Linux llama-swap config (same flags, not re-measured on Linux) and a systemd user unit. Every role's model can be changed per machine in `~/.config/pi-local/env` without touching the scripts.
 
 <p><img src=".github/assets/section-repo-layout.png" alt="05 Repo layout" width="100%"></p>
 
@@ -73,7 +73,7 @@ On Linux, Swift fits 64K and Ornith Q6_K runs 160K (77 tok/s short, 735 tok/s pr
 | `windows/` | `pi-loop.cmd` (runs the bash scripts under Git Bash), `bin/` shims, Windows TUI |
 | `launchers/` | Windows `pi-plan`, `pi-review`, `pi-exec`, `pi-pe`, `pi-stop`, `ensure-server.ps1` |
 | `prompts/` | planner, reviewer, executor and code-reviewer role rules, plus `environment.example.md` |
-| `llama-swap/` | `config.yaml` with both models' tuned flags |
+| `llama-swap/` | `config.yaml` with both models' tuned flags; `redstrata/` serve/stop scripts and engine config for Inkling |
 | `pi-config/` | Pi provider/model definitions and compaction settings |
 | `patches/` | fix for pi-loop-police's loop recovery silently ending the session |
 | `docs/` | [WORKFLOW](docs/WORKFLOW.md) · [MODELS](docs/MODELS.md) · [TUNING](docs/TUNING.md) · [HARDWARE](docs/HARDWARE.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) |
@@ -83,7 +83,8 @@ On Linux, Swift fits 64K and Ornith Q6_K runs 160K (77 tok/s short, 735 tok/s pr
 - llama-swap holds one model at a time for everyone using it — don't run two jobs at once.
 - Model IDs live in three places and must match: the launchers, llama-swap's `config.yaml`, and Pi's `models.json`.
 - A plain `pi-loop` resumes wherever the files on disk say, after a stop or Ctrl-C. `--tmux` doesn't work on Windows.
-- First run on a two-slice todo CLI: 8/8 tests, every command and error path correct. The first code review found a real pass-counter bug and missed a ko-rule bug, with no false findings.
+- 2026-12-05: switched from Swift 1.5 27B + Ornith 1.5 9B (both all-VRAM) to Qwen4 + Inkling; the old pair is in git history and [MODELS](docs/MODELS.md). The full loop has not been re-run on the new pair yet.
+- First run (previous Swift + Ornith pair) on a two-slice todo CLI: 8/8 tests, every command and error path correct. The first code review found a real pass-counter bug and missed a ko-rule bug, with no false findings.
 - MIT for the scripts and prompts. The models have their own licences.
 
 <p align="center">

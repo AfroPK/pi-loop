@@ -1,5 +1,7 @@
 # Tuning for 12 GB of VRAM
 
+> Numbers below for Swift 27B and Ornith 9B are from the previous all-VRAM pair. The current pair's flags and numbers (Qwen4 with experts in RAM, Inkling on RedStrata) are in `llama-swap/config.yaml` and docs/MODELS.md.
+
 ## Rule: no spill
 
 With `--fit off --gpu-layers 99`, llama.cpp puts everything on the GPU. If the KV cache plus compute buffers don't fit,

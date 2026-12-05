@@ -1,53 +1,6 @@
 {
   "providers": {
-    "qwen27": {
-      "baseUrl": "http://127.0.0.1:8080/v1",
-      "api": "openai-completions",
-      "apiKey": "local",
-      "compat": {
-        "supportsDeveloperRole": false,
-        "supportsReasoningEffort": false,
-        "supportsUsageInStreaming": true,
-        "maxTokensField": "max_tokens",
-        "thinkingFormat": "chat-template",
-        "chatTemplateKwargs": {
-          "enable_thinking": {
-            "$var": "thinking.enabled"
-          },
-          "reasoning_effort": {
-            "$var": "thinking.effort",
-            "omitWhenOff": true
-          },
-          "preserve_thinking": true
-        }
-      },
-      "models": [
-        {
-          "id": "swift27-xs-64k",
-          "name": "Swift 1.5 Qwen3.8-27B IQ2_XS + MTP, 48K q4_0 (planner / reviewer)",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 49152,
-          "maxTokens": 32768,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "thinkingLevelMap": {
-            "minimal": "low",
-            "low": "low",
-            "medium": "medium",
-            "high": "xhigh",
-            "xhigh": "xhigh"
-          }
-        }
-      ]
-    },
-    "ornith": {
+    "qwen4": {
       "baseUrl": "http://127.0.0.1:8080/v1",
       "api": "openai-completions",
       "apiKey": "local",
@@ -67,13 +20,13 @@
       },
       "models": [
         {
-          "id": "ornith9b-q8",
-          "name": "Ornith 1.5 9B Q8_0 + MTP, 80K q8_0 (executor)",
+          "id": "qwen4-35b-iq4xs-local",
+          "name": "Qwen4 35B-A3B UD-IQ4_XS, 64K q8_0 (planner / reviewers)",
           "reasoning": true,
           "input": [
             "text"
           ],
-          "contextWindow": 81920,
+          "contextWindow": 65536,
           "maxTokens": 16384,
           "cost": {
             "input": 0,
@@ -84,7 +37,7 @@
         }
       ]
     },
-    "qwen27-review": {
+    "inkling": {
       "baseUrl": "http://127.0.0.1:8080/v1",
       "api": "openai-completions",
       "apiKey": "local",
@@ -95,26 +48,20 @@
         "maxTokensField": "max_tokens",
         "thinkingFormat": "chat-template",
         "chatTemplateKwargs": {
-          "enable_thinking": {
-            "$var": "thinking.enabled"
-          },
           "reasoning_effort": {
-            "$var": "thinking.effort",
-            "omitWhenOff": true
-          },
-          "preserve_thinking": true
-        },
-        "thinkingTokenBudgetField": "thinking_budget_tokens"
+            "$var": "thinking.effort"
+          }
+        }
       },
       "models": [
         {
-          "id": "swift27-xs-64k",
-          "name": "Swift 1.5 Qwen3.8-27B IQ2_XS + MTP, 48K q4_0 (reviewers: thinking capped per reply)",
+          "id": "inkling2-mini-redstrata",
+          "name": "Inkling 2 Mini Q4_0 + DSpark on RedStrata (WSL), 200K (executor)",
           "reasoning": true,
           "input": [
             "text"
           ],
-          "contextWindow": 49152,
+          "contextWindow": 200000,
           "maxTokens": 16384,
           "cost": {
             "input": 0,
@@ -123,11 +70,12 @@
             "cacheWrite": 0
           },
           "thinkingLevelMap": {
-            "minimal": "low",
+            "off": "none",
+            "minimal": "minimal",
             "low": "low",
-            "medium": "medium",
-            "high": "xhigh",
-            "xhigh": "xhigh"
+            "medium": "low",
+            "high": "medium",
+            "xhigh": "high"
           }
         }
       ]

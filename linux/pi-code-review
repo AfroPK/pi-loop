@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# CODE REVIEWER: a fresh Swift 27B session (thinking low, short budget) reviews the code pi-exec produced for PLAN.md.
+# CODE REVIEWER: a fresh Qwen4 session (64K, thinking high) reviews the code pi-exec produced for PLAN.md.
 # Diffs against PLAN.base/, proves each bug with a script in PLAN.review.files/, writes PLAN.review.md (first line
 # "VERDICT: PASS" or "VERDICT: FAIL n") and, for proven bugs, a "## Slice: fixes from code review" atop PLAN.next.md.
-# It never edits project code. Usage: pi-code-review [pi args]  (-p: non-interactive, limit PI_CODE_REVIEW_TIMEOUT 480 s)
+# It never edits project code. Usage: pi-code-review [pi args]  (-p: non-interactive, limit PI_CODE_REVIEW_TIMEOUT 900 s)
 set -u
 source "$(dirname "$(readlink -f "$0")")/_common.sh"
-MODEL_ID=${PI_REVIEW_SWAP_ID:-swift27-xs-64k}; PI_MODEL=${PI_REVIEW_MODEL:-qwen27-review/swift27-xs-64k}   # default: thinking capped per reply; override in ~/.config/pi-local/env
+MODEL_ID=${PI_REVIEW_SWAP_ID:-qwen4-35b-iq4xs-local}; PI_MODEL=${PI_REVIEW_MODEL:-qwen4/qwen4-35b-iq4xs-local}   # override in ~/.config/pi-local/env
 [ -f PLAN.md ] || { echo "No PLAN.md in $PWD - nothing to review."; exit 1; }
 [ -d PLAN.base ] || echo "[pi-local] No PLAN.base/ snapshot - reviewing the whole project."
 ensure_server "$MODEL_ID" || exit 1
 rm -rf PLAN.review.files PLAN.review.md   # a new review starts clean
 prompt_args code-reviewer.md || exit 1
-run_pi code-review "${PI_CODE_REVIEW_TIMEOUT:-480}" --model "$PI_MODEL" --thinking "${PI_REVIEW_THINKING:-low}" --no-skills \
+run_pi code-review "${PI_CODE_REVIEW_TIMEOUT:-900}" --model "$PI_MODEL" --thinking "${PI_REVIEW_THINKING:-high}" --no-skills \
   --tools "$(tools read,grep,find,ls,write,edit,bash)" "${P[@]}" --name code-review "$@" "Review the code the executor produced for PLAN.md now."
 rc=$?
 if [ ! -s PLAN.review.md ]; then   # timed out or gave up before writing: record it so the loop can move on

@@ -1,38 +1,40 @@
 # llama-swap on Linux, 127.0.0.1:8080. One model runs at a time; a request's "model" picks it.
 # Edit the server and models macros for your paths. Ids must match the launchers' MODEL_ID and Pi's models.json.
 # RX 6000 (gfx1031) on ROCm needs HSA_OVERRIDE_GFX_VERSION=10.3.0 and, on ROCm 7.1, the flash-attn fix in docs/HARDWARE.md.
+# 2026-12-05: the pair is now Qwen4 35B-A3B (planner + reviewers) + Inkling 2 Mini on RedStrata (executor). Both were
+# measured on Windows (see llama-swap/config.yaml); these Linux entries use the same flags but were not re-measured on
+# Linux. The previous Swift 27B + Ornith 9B entries (measured on Linux) are in git history.
 healthCheckTimeout: 600
 logLevel: info
 startPort: 10001
 globalTTL: 0
 
 macros:
-  # --parallel 1 matters: the default 4 slots each get MTP draft + compute buffers and Swift 64K runs out of VRAM.
+  # llama.cpp b13002 or newer (Qwen4 support), built with HIP. --parallel 1: one slot gets all the context.
   "server": >-
     /home/YOU/llama.cpp/build-hip/bin/llama-server --host 127.0.0.1 --port ${PORT}
-    --gpu-layers 99 --fit off --flash-attn on --parallel 1 --threads 6 --jinja
+    --fit off --flash-attn on --parallel 1 --jinja
   "models": /home/YOU/models
   "mtp2": --spec-type draft-mtp --spec-draft-n-max 2
 
 models:
-  # PLANNER + REVIEWER: Swift 1.5 27B IQ2_XS + MTP, all in VRAM. 64K q4_0 fits with a light desktop (Lubuntu: ~0.3 GB VRAM).
-  "swift27-xs-64k":
-    name: "Swift 1.5 27B IQ2_XS (64K q4_0, MTP n2)"
+  # PLANNER + REVIEWERS: Qwen4 35B-A3B Unsloth UD-IQ4_XS (pass the -00001 shard), experts partly in RAM, 64K q8_0.
+  # A light Linux desktop leaves more VRAM than Windows: 100K q4_1 is the next step up (equal speed on Windows).
+  "qwen4-35b-iq4xs-local":
+    name: "Qwen4 35B-A3B UD-IQ4_XS (64K q8_0, MTP n2)"
     env: ["HSA_OVERRIDE_GFX_VERSION=10.3.0"]
     cmd: >-
       ${server} ${mtp2}
-      --model ${models}/ukisai/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF/Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ2_XS-mtp.gguf
-      --ctx-size 65536 --cache-type-k q4_0 --cache-type-v q4_0
-      --chat-template-kwargs "{\"reasoning_effort\":\"medium\"}"
-      --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0
+      --model ${models}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf --ctx-size 65536
+      --gpu-layers 999 -ot per_layer_token_embd=CPU --n-cpu-moe 29 --moe-cache-mib 1000
+      --load-mode none --lazy-mode on --threads 8 -b 2048 -ub 2048
+      --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --no-mmproj
+      --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
 
-  # EXECUTOR: Ornith 1.5 9B Q6_K + MTP (id kept for Pi and the launchers). Q6_K: 77 tok/s vs Q8_0 68.5, and twice
-  # the context; prefill ~30% slower. 160K q8_0 KV = 11.7 GB. For 256K use q4_0 KV (12.1 GB, very little headroom).
-  "ornith9b-q8":
-    name: "Ornith 1.5 9B Q6_K (160K q8_0, MTP n2)"
-    env: ["HSA_OVERRIDE_GFX_VERSION=10.3.0"]
-    cmd: >-
-      ${server} ${mtp2}
-      --model ${models}/ornith-ai/Ornith-1.5-9B-GGUF/Ornith-1.5-9B-Q6_K.gguf
-      --ctx-size 163840 --cache-type-k q8_0 --cache-type-v q8_0
-      --no-webui --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0
+  # EXECUTOR: Inkling 2 Mini Q4_0 + DSpark on RedStrata (0FL01/RedStrata, strata-poly), 200K q8_0. On native Linux
+  # the stock ROCm runtime works; put llama-swap/redstrata/*.sh and the .json into ~/RedStrata.
+  "inkling2-mini-redstrata":
+    name: "Inkling 2 Mini Q4_0 (RedStrata + DSpark, 200K)"
+    cmd: bash /home/YOU/RedStrata/serve-swap.sh ${PORT}
+    cmdStop: bash /home/YOU/RedStrata/stop-swap.sh
+    checkEndpoint: /v1/models

@@ -1,36 +1,43 @@
 # llama-swap on :8080: one OpenAI-compatible endpoint for every local model. A request's "model" picks which
-# llama-server runs, and only one runs at a time (a 12 GB card holds one of these, not both).
-# Edit the two macros at the top for your paths. Model IDs must match the launchers' MODEL_ID and Pi's models.json.
+# server runs, and only one runs at a time (a 12 GB card holds one of these, not both).
+# Edit the macros at the top for your paths. Model IDs must match the launchers' MODEL_ID and Pi's models.json.
+# Since 2026-12-05 the pair is Qwen4 35B-A3B (planner + reviewers) and Inkling 2 Mini on RedStrata (executor).
+# The previous all-VRAM pair (Swift 1.5 27B + Ornith 1.5 9B) is in git history and docs/MODELS.md.
 healthCheckTimeout: 600
 logLevel: info
 startPort: 10001
 globalTTL: 0
 
 macros:
-  # llama.cpp llama-server build. Tested: official b11869 win-rocm release (see docs/HARDWARE.md for RDNA2 gfx1031).
+  # llama.cpp llama-server, official win-rocm release b13019 or newer (Qwen4 needs >= b13002). On RDNA2 (gfx1031)
+  # copy TheRock ROCm 10.2 DLLs over it; see docs/HARDWARE.md.
   "server": C:\llama.cpp\llama-server.exe --host 127.0.0.1 --port ${PORT}
   "models": D:\models
-  # Multi-token prediction: both GGUFs below carry their own MTP (nextn) head, so no draft model is needed.
-  # n-max 2 was the fastest on both models (n-max 3 gave no gain; ngram lookup made the 27B slower).
+  # Multi-token prediction from the GGUF's own head: no draft model needed. n-max 2 was the fastest.
   "mtp2": --spec-type draft-mtp --spec-draft-n-max 2
 
 models:
-  # PLANNER + REVIEWER: Swift 1.5 (post-train of Qwen3.8-27B), ISTA GSQ-RCO IQ2_XS + MTP, 8.8 GB, all in VRAM.
-  # 48K q4_0 KV: 64K fits only when the desktop uses < ~1 GB of VRAM (check dwm; see docs/TUNING.md).
-  # The id still says 64k for historical reasons; keep it in sync with pi-plan.cmd / pi-review.cmd / models.json.
-  "swift27-xs-64k":
+  # PLANNER + REVIEWERS: Qwen4 35B-A3B, Unsloth UD-IQ4_XS (2 shards; pass the -00001 file). MoE with experts partly in
+  # RAM (needs ~13 GB free RAM). 64K q8_0 KV, ~10.2 GB VRAM. Measured on an RX 6750 XT: 32-37 tok/s writing,
+  # ~650 tok/s prompt reading at 4K, ~770 at 36K, 32 tok/s at 32K deep, needle PASS.
+  # --load-mode none is essential (mmap'd runs gave 12-29 tok/s); --lazy-mode on reads the 11 GB per-layer
+  # n-gram table from disk; -ot keeps that table on the CPU. Expert caches above ~1-1.5 GB read prompts 4x slower.
+  # More context: 100K q4_1 measured the same speed (11.0-11.3 GB). 100K q8 or 128K q4_1 fill the card and read
+  # prompts at ~180 tok/s. No vision: --no-mmproj.
+  "qwen4-35b-iq4xs-local":
     cmd: >-
-      ${server} --model ${models}\ukisai\Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF\Swift-1.5-Qwen3.8-27B-GSQ-RCO-IQ2_XS-mtp.gguf
-      --gpu-layers 99 --fit off --ctx-size 49152 --cache-type-k q4_0 --cache-type-v q4_0
-      --flash-attn on --parallel 1 --threads 6 ${mtp2}
-      --jinja --chat-template-kwargs "{\"reasoning_effort\":\"medium\"}"
-      --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0
+      ${server} --model ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf --ctx-size 65536
+      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 29 --moe-cache-mib 1000
+      --load-mode none --lazy-mode on --threads 8 --flash-attn on -b 2048 -ub 2048
+      --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --parallel 1 --jinja --no-mmproj
+      ${mtp2} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
 
-  # EXECUTOR: Ornith 1.5 9B (post-train of Qwen3.5-9B) Q8_0 + MTP, 9.8 GB, all in VRAM, ~62 tok/s.
-  # 80K q8_0 KV peaked at 11.78 GB. If the desktop holds > ~1 GB of VRAM, use --ctx-size 65536.
-  "ornith9b-q8":
-    cmd: >-
-      ${server} --model ${models}\ornith-ai\Ornith-1.5-9B-GGUF\Ornith-1.5-9B-Q8_0.gguf
-      --gpu-layers 99 --fit off --ctx-size 81920 --cache-type-k q8_0 --cache-type-v q8_0
-      --flash-attn on --parallel 1 --threads 6 ${mtp2}
-      --jinja --no-webui --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0.0
+  # EXECUTOR: Inkling 2 Mini Q4_0 + DSpark drafter on RedStrata (0FL01/RedStrata, strata-poly) inside WSL2, 200K q8_0.
+  # Measured: 44-46 tok/s short, 40 at 16K, ~509 tok/s prompt reading. RDNA2 needs a custom WSL ROCm runtime
+  # (docs/HARDWARE.md). The scripts in llama-swap/redstrata/ go into ~/RedStrata in WSL. Killing wsl.exe does not stop
+  # the Linux server, so cmdStop runs stop-swap.sh inside WSL. Change "Ubuntu" / "YOU" to your distro and user.
+  "inkling2-mini-redstrata":
+    name: "Inkling 2 Mini Q4_0 (RedStrata WSL + DSpark)"
+    cmd: C:\Windows\System32\wsl.exe -d Ubuntu -u YOU -- bash -l /home/YOU/RedStrata/serve-swap.sh ${PORT}
+    cmdStop: C:\Windows\System32\wsl.exe -d Ubuntu -u YOU -- bash /home/YOU/RedStrata/stop-swap.sh
+    checkEndpoint: /v1/models

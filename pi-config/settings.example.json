@@ -2,24 +2,18 @@
   "packages": [
     "npm:pi-loop-police@1.14.1"
   ],
-  "defaultProvider": "qwen27",
-  "defaultModel": "swift27-xs-64k",
+  "defaultProvider": "qwen4",
+  "defaultModel": "qwen4-35b-iq4xs-local",
   "enabledModels": [
-    "qwen27/swift27-xs-64k",
-    "ornith9b-q8"
+    "qwen4/qwen4-35b-iq4xs-local",
+    "inkling/inkling2-mini-redstrata"
   ],
   "compaction": {
     "enabled": true,
     "reserveTokens": 16384,
-    "keepRecentTokens": 6000,
-    "modelOverrides": {
-      "qwen27/swift27-xs-64k": {
-        "reserveTokens": 10240,
-        "keepRecentTokens": 10000
-      }
-    }
+    "keepRecentTokens": 6000
   },
-  "defaultThinkingLevel": "medium",
+  "defaultThinkingLevel": "high",
   "thinkingBudgets": {
     "minimal": 1024,
     "low": 1536,

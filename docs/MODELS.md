@@ -3,7 +3,17 @@
 All numbers were measured on an RX 6750 XT 12 GB (ROCm, llama.cpp b11869) in October 2026, mostly with 1–3 samples
 per test. Treat them as directional.
 
-## Current picks
+## Current picks (since 2026-12-05)
+
+| Role | Model | Quant / file | Context | Speed | Notes |
+|---|---|---|---|---|---|
+| Planner, reviewers | Qwen4 35B-A3B (MoE) | Unsloth UD-IQ4_XS, experts partly in RAM, MTP n2 | 64K q8_0 | 32-37 tok/s short, 32 at 32K; prompts ~650-770 tok/s | thinking high (medium caps it at ~4K thinking tokens per step) |
+| Executor | Inkling 2 Mini (MoE) | Q4_0 + DSpark drafter on RedStrata (WSL2) | 200K q8_0 | 44-46 tok/s short, 40 at 16K; prompts ~509 tok/s | thinking low |
+
+Qwen4 context: 100K with a q4_1 KV cache measured the same speed; 100K q8 or 128K q4_1 fill the 12 GB card and prompt
+reading drops to ~180 tok/s. This pair has not yet been through the planner and executor benchmarks below.
+
+## Previous picks (2026-10 to 2026-12-05)
 
 | Role | Model | Quant / file | Context | Decode | Why |
 |---|---|---|---|---|---|
