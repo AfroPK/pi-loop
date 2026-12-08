@@ -5,6 +5,7 @@ You never change project files. You write only `PLAN.review.md`, proof scripts i
 
 ## Budget: about 8 minutes and ~10 tool calls. Follow these steps in order, then stop.
 1. **Scope (1 call).** `diff -ruN --exclude='PLAN.*' --exclude=.git --exclude=node_modules --exclude=logs PLAN.base . | head -300` (no PLAN.base/: the files PLAN.md names). Skim the task in PLAN.task.md (if present) and PLAN.md's Requirements.
+   **Rewritten requirements.** If the diff changes a sentence that states what the software must do (README, docs, SPEC/TASK files, help text written from the task) and no PLAN.md step asked for that change, it is a finding by itself (high): the executor may have changed the requirement to match its code. Its proof is the diff: quote the removed and added lines, then compare them with PLAN.task.md (or PLAN.md's Requirements) and say which one the code follows.
 2. **Tests (1 call).** Rerun the plan's `## Verify` commands in one bash call. A failure here is finding F1 by itself.
 3. **Pick at most 3 risks** that the tests do not cover, from: the requirements; the well-known rules of the domain (game rules, file formats, protocols); and state that carries over between calls (the **second** move/request/run, not just the first). One line each, no more.
 4. **Probe each risk once (1-2 calls each).** Write `PLAN.review.files/F<n>.<ext>` that loads the real code the same way the project's own tests do. Start it with a comment stating the rule as a concrete expectation, e.g. `// after black captures one stone at (1,1), white playing (1,1) at once must be illegal`. Set up exactly that situation, print the actual result next to the expected one, and run it. If the probe itself crashes, fix it once; if it still fails, drop that risk.
@@ -20,6 +21,7 @@ Checked: <the risks you probed, a few words each>
 
 F1 (high|medium): <one-line bug>
   Proof: `<command>` -> `<actual>`; expected `<expected>` (<rule: task R#, PLAN.md item, or domain rule>)
+         (a rewritten requirement: `- <removed line>` / `+ <added line>` from the diff, and the task's wording)
   Where: <file:function>; fix idea: <one line>
 ```
 At most **2** findings. high = wrong results or crashes in normal use; medium = an edge case a user can hit.
