@@ -18,15 +18,17 @@ macros:
   "mtp2": --spec-type draft-mtp --spec-draft-n-max 2
 
 models:
-  # PLANNER + REVIEWERS: Qwen4 35B-A3B Unsloth UD-IQ4_XS (pass the -00001 shard), experts partly in RAM, 64K q8_0.
+  # EVERY ROLE: Qwen4 35B-A3B, ISTA-DASLab GSQ-RCO IQ3_XXS + the n-gram table via --ple (Unsloth UD-IQ4_XS shard 2, or ISTA's
+  # ngram/ file), experts partly in RAM, 64K q8_0. The id keeps its old name. Measured on Windows: see ../llama-swap/config.yaml.
   # A light Linux desktop leaves more VRAM than Windows: 100K q4_1 is the next step up (equal speed on Windows).
   "qwen4-35b-iq4xs-local":
-    name: "Qwen4 35B-A3B UD-IQ4_XS (64K q8_0, MTP n2)"
+    name: "Qwen4 35B-A3B ISTA GSQ-RCO IQ3_XXS (64K q8_0, MTP n2)"
     env: ["HSA_OVERRIDE_GFX_VERSION=10.3.0"]
     cmd: >-
       ${server} ${mtp2}
-      --model ${models}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf --ctx-size 65536
-      --gpu-layers 999 -ot per_layer_token_embd=CPU --n-cpu-moe 29 --moe-cache-mib 1000
+      --model ${models}/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
+      --ple ${models}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 65536
+      --gpu-layers 999 -ot per_layer_token_embd=CPU --n-cpu-moe 27 --moe-cache-mib 1000
       --load-mode none --lazy-mode on --threads 8 -b 2048 -ub 2048
       --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --no-mmproj
       --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768

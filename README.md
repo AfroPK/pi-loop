@@ -23,7 +23,7 @@ No cloud API, no keys. Qwen4 35B-A3B does every role: it writes a verified plan,
 ```
  pi-pe "task"
    │
-   ├─ pi-plan    Qwen4 35B-A3B (IQ4_XS + MTP, 64K ctx)    thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
+   ├─ pi-plan    Qwen4 35B-A3B (IQ3_XXS + MTP, 64K ctx)   thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
    ├─ pi-review  Qwen4 35B-A3B, fresh session              thinking high  → appends ### REVIEW CORRECTIONS
    ├─ pi-exec    Qwen4 35B-A3B, fresh session              thinking medium → edits code, ticks boxes, runs Verify
    └─ pi-code-review  Qwen4, fresh session                 thinking high  → PLAN.review.md; proven bugs become
@@ -31,7 +31,7 @@ No cloud API, no keys. Qwen4 35B-A3B does every role: it writes a verified plan,
                  ▲ one model for every role, so llama-swap never swaps mid-loop
 ```
 
-Qwen4 uses its own multi-token prediction head (`draft-mtp`): 32-37 tok/s with ~650-770 tok/s prompt reading. A swap to a second executor model and back cost 35 s + 68 s per slice, plus re-reading the prompt, so the executor is Qwen4 too. Inkling 2 Mini on RedStrata (200K context) is still configured as an alternative executor: set `PI_EXEC_MODEL`/`PI_EXEC_SWAP_ID` in `~/.config/pi-local/env`. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
+The file is ISTA-DASLab's GSQ-RCO IQ3_XXS of Qwen4 (14 GB on the GPU; ISTA reports 100.2% of the full model's benchmark average). With its own multi-token prediction head (`draft-mtp`) it writes 39-47 tok/s and reads prompts at ~550-660 tok/s. A swap to a second executor model and back cost 35 s + 68 s per slice, plus re-reading the prompt, so the executor is Qwen4 too. Inkling 2 Mini on RedStrata (200K context) is still configured as an alternative executor: set `PI_EXEC_MODEL`/`PI_EXEC_SWAP_ID` in `~/.config/pi-local/env`. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
 
 <p><img src=".github/assets/section-quick-start.png" alt="03 Quick start" width="100%"></p>
 
@@ -42,7 +42,7 @@ npm i -g @earendil-works/pi-coding-agent
 # llama-swap: unzip to C:\llama-swap
 ```
 
-1. Download the model: `unsloth/Qwen4-35B-A3B-GGUF` (both `UD-IQ4_XS` shards). Optional alternative executor: inside WSL, Inkling 2 Mini `Q4_0` plus its DSpark drafter for RedStrata (see `llama-swap/redstrata/`). `HF_XET_HIGH_PERFORMANCE=1 hf download ...` is much faster than plain downloads.
+1. Download the model: `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` file `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf` (15.5 GB), plus an n-gram table for `--ple`: `unsloth/Qwen4-35B-A3B-GGUF` file `Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf` (11.5 GB, what was measured here) or ISTA's `ngram/` Q8_0 (21.8 GB) and change the path. Optional alternative executor: inside WSL, Inkling 2 Mini `Q4_0` plus its DSpark drafter for RedStrata (see `llama-swap/redstrata/`). `HF_XET_HIGH_PERFORMANCE=1 hf download ...` is much faster than plain downloads.
 2. Copy `llama-swap/config.yaml` and `start-llama-swap.bat` to `C:\llama-swap`, set the `server` and `models` macros to yours (and the WSL distro/user, and copy `llama-swap/redstrata/*` into `~/RedStrata` in WSL, only for Inkling).
 3. Merge `pi-config/models.json` into `%USERPROFILE%\.pi\agent\models.json` and the relevant keys of `settings.example.json` into `settings.json`. Set `"shellPath"` to Git's `bash.exe`. `pi --list-models` must show `qwen4-35b-iq4xs-local` and `inkling2-mini-redstrata`.
 4. Copy `launchers/` and `prompts/` into one folder on your PATH, rename `environment.example.md` to `environment.md` and edit it for your PC.
@@ -56,7 +56,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 | Needed for | Linux | Windows 10/11 |
 |---|---|---|
 | Pi | Node.js 22+, `pi` on PATH | the same (`pi` lands in `%APPDATA%\npm`) |
-| Models | GPU `llama-server` build, llama-swap, both GGUFs | the same; llama-swap in `C:\llama-swap` |
+| Models | GPU `llama-server` build, llama-swap, the Qwen4 GGUF + n-gram table | the same; llama-swap in `C:\llama-swap` |
 | Shell for agents | bash 4+ with coreutils and `curl` | Git for Windows (Git Bash), set Pi's `shellPath` |
 | Feed and checks | Python 3 (stdlib) as `python3` | Python 3 as `python`; `windows\bin\python3` maps it |
 | `--tui` (optional, [TUI](docs/TUI.md)) | built-in `curses` | `pip install windows-curses` |

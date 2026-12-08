@@ -7,11 +7,17 @@ per test. Treat them as directional.
 
 | Role | Model | Quant / file | Context | Speed | Notes |
 |---|---|---|---|---|---|
-| Planner, reviewers | Qwen4 35B-A3B (MoE) | Unsloth UD-IQ4_XS, experts partly in RAM, MTP n2 | 64K q8_0 | 32-37 tok/s short, 32 at 32K; prompts ~650-770 tok/s | thinking high (medium caps it at ~4K thinking tokens per step) |
+| Planner, reviewers | Qwen4 35B-A3B (MoE) | ISTA-DASLab GSQ-RCO IQ3_XXS (since 2026-12-08) + n-gram table via `--ple`, experts partly in RAM, MTP n2 | 64K q8_0 | 39-47 tok/s short; prompts ~550-660 tok/s, ~580 at 36K | thinking high (medium caps it at ~4K thinking tokens per step) |
 | Executor | Qwen4 35B-A3B, fresh session | the same server | 64K q8_0 | as above | thinking medium (~4K-token thinking budget per step) |
 | Executor (alternative) | Inkling 2 Mini (MoE) | Q4_0 + DSpark drafter on RedStrata (WSL2) | 200K q8_0 | 44-46 tok/s short, 40 at 16K; prompts ~509 tok/s | thinking low; needs a model swap each way |
 
-Qwen4 context: 100K with a q4_1 KV cache measured the same speed; 100K q8 or 128K q4_1 fill the 12 GB card and prompt
+Why ISTA's file (2026-12-08): it needs ~14 GB on the GPU instead of ~19.5 GB, so ncmoe 27 instead of 29 and faster
+writing; ISTA reports 100.2% of the BF16 model's five-benchmark average (at reasoning effort xhigh, two agent tests
+run once). Measured with the desktop holding ~1.8 GB of VRAM, where Unsloth UD-IQ4_XS ran at 17-32 tok/s and ~175 tok/s
+prompt reading; on a clean desktop IQ4_XS gave 32-37 tok/s and ~650-770. Both scored 8/8 on a small exact-answer check.
+The n-gram table is Unsloth's IQ4_NL shard 2 (ISTA's Q8_0/BF16 tables were not tested here). Previous file: Unsloth UD-IQ4_XS, ncmoe 29.
+
+Qwen4 context (measured with IQ4_XS): 100K with a q4_1 KV cache measured the same speed; 100K q8 or 128K q4_1 fill the 12 GB card and prompt
 reading drops to ~180 tok/s. The executor moved from Inkling to Qwen4 on 2026-12-05 because the swaps cost 35 s (to Inkling) + 68 s (back to
 Qwen4, which reads its 20 GB of weights on every load) per slice, plus re-reading prompts after each swap. Qwen4 as
 executor has not yet been through the executor benchmark below.
