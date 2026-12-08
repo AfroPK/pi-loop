@@ -23,7 +23,7 @@ No cloud API, no keys. Qwen4 35B-A3B does every role: it writes a verified plan,
 ```
  pi-pe "task"
    │
-   ├─ pi-plan    Qwen4 35B-A3B (IQ3_XXS + MTP, 64K ctx)   thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
+   ├─ pi-plan    Qwen4 35B-A3B (IQ3_XXS + MTP, 128K ctx)   thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
    ├─ pi-review  Qwen4 35B-A3B, fresh session              thinking high  → appends ### REVIEW CORRECTIONS
    ├─ pi-exec    Qwen4 35B-A3B, fresh session              thinking medium → edits code, ticks boxes, runs Verify
    └─ pi-code-review  Qwen4, fresh session                 thinking high  → PLAN.review.md; proven bugs become

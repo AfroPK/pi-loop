@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PLAN REVIEWER: a FRESH Qwen4 session (64K, thinking high) checks PLAN.md against the task. It only appends a
+# PLAN REVIEWER: a FRESH Qwen4 session (128K, thinking high) checks PLAN.md against the task. It only appends a
 # "### REVIEW CORRECTIONS" block (+ one extra step above ## Verify) and ends with "PLAN REVIEW: PASS|FIXED n".
 # Usage: pi-review [TASK-file] [pi args]   (-p: non-interactive, time limit PI_REVIEW_TIMEOUT, default 900 s)
 set -u

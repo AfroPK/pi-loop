@@ -1,5 +1,5 @@
 @echo off
-REM PLANNER: Qwen4 35B-A3B (llama-swap id qwen4-35b-iq3xxs-local, 64K ctx) at thinking high. Writes PLAN.md, PLAN.notes.md,
+REM PLANNER: Qwen4 35B-A3B (llama-swap id qwen4-35b-iq3xxs-local, 128K ctx) at thinking high. Writes PLAN.md, PLAN.notes.md,
 REM PLAN.files/ (code written once) and PLAN.next.md (later slices). It may run bash for checks and a rehearsal in
 REM PLAN.rehearsal/, but planner.md forbids changing project files.
 REM Usage: pi-plan "task" [pi args]   |   pi-plan TASK.md   |   pi-plan   (no task: plan the next slice of PLAN.next.md)

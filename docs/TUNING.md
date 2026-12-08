@@ -56,6 +56,31 @@ Check per-process VRAM in PowerShell:
 - `--chat-template-kwargs "{\"reasoning_effort\":\"medium\"}"` on the 27B. Its template defaults to xhigh for any
   client that sends no level. Pi sends its own level per request, which overrides this.
 
+## Qwen4 35B-A3B under a 10.5 GB cap (2026-12-08)
+
+Goal: the fastest setup and the most context while llama-server itself uses at most 10.5 GB, so other apps keep room.
+Measured on an RX 6750 XT + Ryzen 7 5700X with the desktop and apps holding ~1.5-1.8 GB, ~35 runs, reading llama-server's
+own dedicated VRAM from Windows' "GPU Process Memory" counter.
+
+- **The real ceiling was ~9.9-10.2 GB.** Past that, allocations spill to shared memory and prompt reading collapses to
+  ~180 tok/s. This is the same "no spill" rule as above, measured per process.
+- **Fastest: 64K q8_0, ncmoe 26, 1 GB expert cache, MTP n3** = 45-54 tok/s writing, ~650 tok/s prompt reading, peak 9.87 GB.
+  Nothing beat it: a 1.5 GB cache spills; 500 MB = 34-40 tok/s; no cache = 25-30; MTP n4 = 34-44 (n3 is +4-5 over n2 on this
+  model); 7 threads and `-ub 1024` = same writing, `-ub 1024` reads ~580.
+- **More context needs more experts on the CPU and q4_0 KV.** At ncmoe 26, 96K q8, 128K q8 and 128K q4_1 all spill.
+  q4_1 has no flash-attention vector kernel in this llama.cpp build: it converts K/V to f16 on the fly, and 256K q4_1
+  crashed with a ROCm launch failure. Use q4_0.
+
+| Context, KV | ncmoe | Writing (tok/s) | Prompt reading at 4K | Deep check | Peak VRAM |
+|---|---|---|---|---|---|
+| 64K q8_0 | 26 | 45-54 | ~650 | 32K needle, 770 tok/s | 9.87 GB |
+| 96K q8_0 | 28 | 38-44 | ~525 | 32K needle | 9.96 GB |
+| **128K q4_0 (default)** | 30 | 37-43 | ~680 | 119K needle: read at 444 tok/s, writes 29 | 9.90 GB |
+| 192K q4_0 | 31 | 36-41 | ~645 | 32K needle | 10.11 GB |
+| 256K q4_0 | 34 | 33-37 | ~610 | 241K needle: read at 259 tok/s (15.5 min), writes 12 | 10.15 GB |
+
+256K q4_0 at ncmoe 32 still spilled. All needles passed.
+
 ## Pi settings that matter
 
 - **Thinking levels.** Pi's `qwen` thinking format sends a top-level `enable_thinking` that llama-server ignores, so

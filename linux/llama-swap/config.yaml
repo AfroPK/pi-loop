@@ -16,23 +16,25 @@ macros:
     --fit off --flash-attn on --parallel 1 --jinja
   "models": /home/YOU/models
   "mtp2": --spec-type draft-mtp --spec-draft-n-max 2
+  "mtp3": --spec-type draft-mtp --spec-draft-n-max 3
 
 models:
   # EVERY ROLE: Qwen4 35B-A3B, ISTA-DASLab GSQ-RCO IQ3_XXS + the n-gram table via --ple (Unsloth UD-IQ4_XS shard 2, or ISTA's
-  # ngram/ file), experts partly in RAM, 64K q8_0. Measured on Windows: see ../llama-swap/config.yaml.
-  # A light Linux desktop leaves more VRAM than Windows: 100K q4_1 is the next step up (equal speed on Windows).
+  # ngram/ file), experts partly in RAM, 128K q4_0 + MTP n3. Measured on Windows: see ../llama-swap/config.yaml and
+  # docs/TUNING.md (64K q8 at ncmoe 26 is faster; use q4_0, not q4_1, for long context). A light Linux desktop leaves
+  # more VRAM than Windows, so a lower ncmoe may fit: lower it until prompt reading drops, then go back one.
   # Renamed from qwen4-35b-iq4xs-local on 2026-12-08; the alias keeps older Pi configs working.
   "qwen4-35b-iq3xxs-local":
     aliases: ["qwen4-35b-iq4xs-local"]
-    name: "Qwen4 35B-A3B ISTA GSQ-RCO IQ3_XXS (64K q8_0, MTP n2)"
+    name: "Qwen4 35B-A3B ISTA GSQ-RCO IQ3_XXS (128K q4_0, MTP n3)"
     env: ["HSA_OVERRIDE_GFX_VERSION=10.3.0"]
     cmd: >-
-      ${server} ${mtp2}
+      ${server} ${mtp3}
       --model ${models}/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
-      --ple ${models}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 65536
-      --gpu-layers 999 -ot per_layer_token_embd=CPU --n-cpu-moe 27 --moe-cache-mib 1000
+      --ple ${models}/unsloth/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 131072
+      --gpu-layers 999 -ot per_layer_token_embd=CPU --n-cpu-moe 30 --moe-cache-mib 1000
       --load-mode none --lazy-mode on --threads 8 -b 2048 -ub 2048
-      --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --no-mmproj
+      --cache-type-k q4_0 --cache-type-v q4_0 --cache-ram 0 --no-mmproj
       --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
 
   # OPTIONAL EXECUTOR: Inkling 2 Mini Q4_0 + DSpark on RedStrata (0FL01/RedStrata, strata-poly), 200K q8_0. On native Linux

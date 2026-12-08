@@ -14,8 +14,10 @@ macros:
   # copy TheRock ROCm 10.2 DLLs over it; see docs/HARDWARE.md.
   "server": C:\llama.cpp\llama-server.exe --host 127.0.0.1 --port ${PORT}
   "models": D:\models
-  # Multi-token prediction from the GGUF's own head: no draft model needed. n-max 2 was the fastest.
+  # Multi-token prediction from the GGUF's own head: no draft model needed. n-max 2 was the fastest for the old 27B/9B;
+  # Qwen4 35B-A3B is 4-5 tok/s faster at n-max 3 (n-max 4 was slower).
   "mtp2": --spec-type draft-mtp --spec-draft-n-max 2
+  "mtp3": --spec-type draft-mtp --spec-draft-n-max 3
 
 models:
   # EVERY ROLE: Qwen4 35B-A3B, ISTA-DASLab GSQ-RCO IQ3_XXS (since 2026-12-08; id renamed from qwen4-35b-iq4xs-local,
@@ -27,18 +29,40 @@ models:
   # Previous file, Unsloth UD-IQ4_XS (both shards, ncmoe 29, no --ple): 32-37 tok/s, ~650-770 tok/s on a clean desktop.
   # --load-mode none is essential (mmap'd runs gave 12-29 tok/s); --lazy-mode on reads the 11 GB per-layer
   # n-gram table from disk; -ot keeps that table on the CPU. Expert caches above ~1-1.5 GB read prompts 4x slower.
-  # More context: 100K q4_1 measured the same speed (11.0-11.3 GB). 100K q8 or 128K q4_1 fill the card and read
-  # prompts at ~180 tok/s. No vision: --no-mmproj.
+  # DEFAULT since 2026-12-08: 128K q4_0 KV at ncmoe 30 + MTP n3 = 37-43 tok/s writing, ~680 tok/s prompt reading, 119K needle
+  # PASS (read at 444 tok/s, writes 29 there), peak 9.9 GB. Use q4_0, not q4_1: q4_1 has no flash-attention kernel in
+  # llama.cpp's default build (converts to f16; 256K q4_1 crashed). More context at ncmoe 26 spills (~180 tok/s reading).
+  # See docs/TUNING.md for the 10.5 GB sweep. No vision: --no-mmproj.
   # Renamed from qwen4-35b-iq4xs-local on 2026-12-08; the alias keeps older Pi configs working.
   "qwen4-35b-iq3xxs-local":
-    aliases: ["qwen4-35b-iq4xs-local"]
+    aliases: ["qwen4-35b-iq4xs-local", "qwen4-35b-iq3xxs-128k"]
+    cmd: >-
+      ${server} --model ${models}\ISTA-DASLab\Qwen4-35B-A3B-GSQ-RCO-GGUF\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
+      --ple ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 131072
+      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 30 --moe-cache-mib 1000
+      --load-mode none --lazy-mode on --threads 8 --flash-attn on -b 2048 -ub 2048
+      --cache-type-k q4_0 --cache-type-v q4_0 --cache-ram 0 --parallel 1 --jinja --no-mmproj
+      ${mtp3} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
+
+  # FASTEST: 64K q8_0 at ncmoe 26 = 45-54 tok/s writing, ~650 tok/s prompt reading, peak 9.87 GB.
+  "qwen4-35b-iq3xxs-64k":
     cmd: >-
       ${server} --model ${models}\ISTA-DASLab\Qwen4-35B-A3B-GSQ-RCO-GGUF\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
       --ple ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 65536
-      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 27 --moe-cache-mib 1000
+      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 26 --moe-cache-mib 1000
       --load-mode none --lazy-mode on --threads 8 --flash-attn on -b 2048 -ub 2048
       --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0 --parallel 1 --jinja --no-mmproj
-      ${mtp2} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
+      ${mtp3} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
+
+  # MOST CONTEXT: 256K q4_0 at ncmoe 34 = 33-37 tok/s writing; a 241K prompt takes ~15 min to read, then 12 tok/s.
+  "qwen4-35b-iq3xxs-256k":
+    cmd: >-
+      ${server} --model ${models}\ISTA-DASLab\Qwen4-35B-A3B-GSQ-RCO-GGUF\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
+      --ple ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 262144
+      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 34 --moe-cache-mib 1000
+      --load-mode none --lazy-mode on --threads 8 --flash-attn on -b 2048 -ub 2048
+      --cache-type-k q4_0 --cache-type-v q4_0 --cache-ram 0 --parallel 1 --jinja --no-mmproj
+      ${mtp3} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768
 
   # OPTIONAL EXECUTOR: Inkling 2 Mini Q4_0 + DSpark drafter on RedStrata (0FL01/RedStrata, strata-poly) inside WSL2, 200K q8_0.
   # Measured: 44-46 tok/s short, 40 at 16K, ~509 tok/s prompt reading. RDNA2 needs a custom WSL ROCm runtime

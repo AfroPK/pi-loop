@@ -21,12 +21,12 @@
       "models": [
         {
           "id": "qwen4-35b-iq3xxs-local",
-          "name": "Qwen4 35B-A3B ISTA IQ3_XXS, 64K q8_0 (every role)",
+          "name": "Qwen4 35B-A3B ISTA IQ3_XXS, 128K q4_0 (every role)",
           "reasoning": true,
           "input": [
             "text"
           ],
-          "contextWindow": 65536,
+          "contextWindow": 131072,
           "maxTokens": 16384,
           "cost": {
             "input": 0,
