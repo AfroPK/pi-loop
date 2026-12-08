@@ -3,9 +3,9 @@
     "npm:pi-loop-police@1.14.1"
   ],
   "defaultProvider": "qwen4",
-  "defaultModel": "qwen4-35b-iq4xs-local",
+  "defaultModel": "qwen4-35b-iq3xxs-local",
   "enabledModels": [
-    "qwen4/qwen4-35b-iq4xs-local",
+    "qwen4/qwen4-35b-iq3xxs-local",
     "inkling/inkling2-mini-redstrata"
   ],
   "compaction": {

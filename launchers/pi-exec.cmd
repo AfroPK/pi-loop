@@ -1,11 +1,11 @@
 @echo off
-REM EXECUTOR: Qwen4 35B-A3B, the planner's model (llama-swap id qwen4-35b-iq4xs-local, 64K ctx) at thinking medium, full tools.
+REM EXECUTOR: Qwen4 35B-A3B, the planner's model (llama-swap id qwen4-35b-iq3xxs-local, 64K ctx) at thinking medium, full tools.
 REM Follows PLAN.md step by step, ticks boxes only with proof, writes to ## Blockers when stuck.
 REM Usage: pi-exec [pi args]   (in the folder where pi-plan wrote PLAN.md; add -p to run non-interactively)
 REM Same model as the planner, so no llama-swap model swap. Inkling 2 Mini on RedStrata is the alternative (docs\MODELS.md).
 setlocal
-set "MODEL_ID=qwen4-35b-iq4xs-local"
-set "PI_MODEL=qwen4/qwen4-35b-iq4xs-local"
+set "MODEL_ID=qwen4-35b-iq3xxs-local"
+set "PI_MODEL=qwen4/qwen4-35b-iq3xxs-local"
 if not exist "PLAN.md" (
     echo No PLAN.md in %CD% - run pi-plan "task" here first.
     exit /b 1

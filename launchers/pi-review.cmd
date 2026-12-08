@@ -3,8 +3,8 @@ REM REVIEWER: a FRESH Qwen4 session (clean 64K context, thinking high) checks PL
 REM "### REVIEW CORRECTIONS" block + one extra step above ## Verify. It never deletes or rewrites existing steps.
 REM Usage: pi-review [TASK-file] [pi args]   (add -p to run non-interactively)
 setlocal
-set "MODEL_ID=qwen4-35b-iq4xs-local"
-set "PI_MODEL=qwen4/qwen4-35b-iq4xs-local"
+set "MODEL_ID=qwen4-35b-iq3xxs-local"
+set "PI_MODEL=qwen4/qwen4-35b-iq3xxs-local"
 if not exist "PLAN.md" (
     echo No PLAN.md in %CD% - run pi-plan first.
     exit /b 1

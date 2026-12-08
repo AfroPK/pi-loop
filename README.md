@@ -44,7 +44,7 @@ npm i -g @earendil-works/pi-coding-agent
 
 1. Download the model: `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` file `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf` (15.5 GB), plus an n-gram table for `--ple`: `unsloth/Qwen4-35B-A3B-GGUF` file `Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf` (11.5 GB, what was measured here) or ISTA's `ngram/` Q8_0 (21.8 GB) and change the path. Optional alternative executor: inside WSL, Inkling 2 Mini `Q4_0` plus its DSpark drafter for RedStrata (see `llama-swap/redstrata/`). `HF_XET_HIGH_PERFORMANCE=1 hf download ...` is much faster than plain downloads.
 2. Copy `llama-swap/config.yaml` and `start-llama-swap.bat` to `C:\llama-swap`, set the `server` and `models` macros to yours (and the WSL distro/user, and copy `llama-swap/redstrata/*` into `~/RedStrata` in WSL, only for Inkling).
-3. Merge `pi-config/models.json` into `%USERPROFILE%\.pi\agent\models.json` and the relevant keys of `settings.example.json` into `settings.json`. Set `"shellPath"` to Git's `bash.exe`. `pi --list-models` must show `qwen4-35b-iq4xs-local` and `inkling2-mini-redstrata`.
+3. Merge `pi-config/models.json` into `%USERPROFILE%\.pi\agent\models.json` and the relevant keys of `settings.example.json` into `settings.json`. Set `"shellPath"` to Git's `bash.exe`. `pi --list-models` must show `qwen4-35b-iq3xxs-local` and `inkling2-mini-redstrata`.
 4. Copy `launchers/` and `prompts/` into one folder on your PATH, rename `environment.example.md` to `environment.md` and edit it for your PC.
 5. Recommended: install `pi-loop-police@1.14.1` and apply `patches/pi-loop-police-1.14.1-recovery.patch`.
 6. In a project folder: `pi-pe "Add a --json flag to report.py that prints the summary as JSON, with a unittest"`.

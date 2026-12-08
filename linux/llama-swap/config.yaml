@@ -19,9 +19,11 @@ macros:
 
 models:
   # EVERY ROLE: Qwen4 35B-A3B, ISTA-DASLab GSQ-RCO IQ3_XXS + the n-gram table via --ple (Unsloth UD-IQ4_XS shard 2, or ISTA's
-  # ngram/ file), experts partly in RAM, 64K q8_0. The id keeps its old name. Measured on Windows: see ../llama-swap/config.yaml.
+  # ngram/ file), experts partly in RAM, 64K q8_0. Measured on Windows: see ../llama-swap/config.yaml.
   # A light Linux desktop leaves more VRAM than Windows: 100K q4_1 is the next step up (equal speed on Windows).
-  "qwen4-35b-iq4xs-local":
+  # Renamed from qwen4-35b-iq4xs-local on 2026-12-08; the alias keeps older Pi configs working.
+  "qwen4-35b-iq3xxs-local":
+    aliases: ["qwen4-35b-iq4xs-local"]
     name: "Qwen4 35B-A3B ISTA GSQ-RCO IQ3_XXS (64K q8_0, MTP n2)"
     env: ["HSA_OVERRIDE_GFX_VERSION=10.3.0"]
     cmd: >-

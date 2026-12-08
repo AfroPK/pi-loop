@@ -5,7 +5,7 @@ needs `pip install windows-curses`; on Linux and macOS it uses Python's built-in
 
 ```
  pi-loop   ● running   slice 2    ✓ plan  ›  ✓ review  ›  ● exec  ›  ○ code review          0:14:02
- model qwen4-35b-iq4xs-local   speed 34.2 tok/s · 384 tok
+ model qwen4-35b-iq3xxs-local   speed 34.2 tok/s · 384 tok
 ──────────────────────────────────────────────────────────────┬──────────────────────────────────
  ── slice 2 · exec ─────────────────────────────────── 9m51s │ PLAN
   0:16 exec    💭 reasoning about tile snapping                │ Snap tiles to the board grid

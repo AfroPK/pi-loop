@@ -20,8 +20,8 @@
       },
       "models": [
         {
-          "id": "qwen4-35b-iq4xs-local",
-          "name": "Qwen4 35B-A3B UD-IQ4_XS, 64K q8_0 (planner / reviewers)",
+          "id": "qwen4-35b-iq3xxs-local",
+          "name": "Qwen4 35B-A3B ISTA IQ3_XXS, 64K q8_0 (every role)",
           "reasoning": true,
           "input": [
             "text"

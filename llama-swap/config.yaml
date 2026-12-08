@@ -18,8 +18,8 @@ macros:
   "mtp2": --spec-type draft-mtp --spec-draft-n-max 2
 
 models:
-  # EVERY ROLE: Qwen4 35B-A3B, ISTA-DASLab GSQ-RCO IQ3_XXS (since 2026-12-08; the id keeps its old name so configs stay
-  # the same). 14 GB on the GPU, ISTA reports 100.2% of the BF16 model's 5-benchmark average. The per-layer n-gram table
+  # EVERY ROLE: Qwen4 35B-A3B, ISTA-DASLab GSQ-RCO IQ3_XXS (since 2026-12-08; id renamed from qwen4-35b-iq4xs-local,
+  # kept as an alias). 14 GB on the GPU, ISTA reports 100.2% of the BF16 model's 5-benchmark average. The per-layer n-gram table
   # comes from --ple: here Unsloth's UD-IQ4_XS shard 2 (11.5 GB, IQ4_NL); ISTA's ngram/ Q8_0 or BF16 file works too.
   # MoE with experts partly in RAM, 64K q8_0 KV. Measured on an RX 6750 XT with the desktop holding ~1.8 GB VRAM:
   # ncmoe 27 = 39-47 tok/s writing, ~650 tok/s prompt reading at 4K; ncmoe 26 = 43-49 tok/s, ~580 at 36K, needle PASS.
@@ -29,7 +29,9 @@ models:
   # n-gram table from disk; -ot keeps that table on the CPU. Expert caches above ~1-1.5 GB read prompts 4x slower.
   # More context: 100K q4_1 measured the same speed (11.0-11.3 GB). 100K q8 or 128K q4_1 fill the card and read
   # prompts at ~180 tok/s. No vision: --no-mmproj.
-  "qwen4-35b-iq4xs-local":
+  # Renamed from qwen4-35b-iq4xs-local on 2026-12-08; the alias keeps older Pi configs working.
+  "qwen4-35b-iq3xxs-local":
+    aliases: ["qwen4-35b-iq4xs-local"]
     cmd: >-
       ${server} --model ${models}\ISTA-DASLab\Qwen4-35B-A3B-GSQ-RCO-GGUF\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
       --ple ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 65536

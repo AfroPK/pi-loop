@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# PLANNER: Qwen4 35B-A3B (llama-swap id qwen4-35b-iq4xs-local, 64K) at thinking high. Writes PLAN.md, PLAN.notes.md,
+# PLANNER: Qwen4 35B-A3B (llama-swap id qwen4-35b-iq3xxs-local, 64K) at thinking high. Writes PLAN.md, PLAN.notes.md,
 # PLAN.files/ (code written once) and PLAN.next.md (later slices). It may run bash for checks and a rehearsal in
 # PLAN.rehearsal/, but planner.md forbids changing project files.
 # Usage: pi-plan "task" [pi args]  |  pi-plan TASK.md  |  pi-plan  (no task: plan the next slice of PLAN.next.md)
 # Add -p to plan non-interactively (time limit PI_PLAN_TIMEOUT, default 1800 s). High is the default (medium caps Qwen4 at ~4K thinking tokens); avoid xhigh.
 set -u
 source "$(dirname "$(readlink -f "$0")")/_common.sh"
-MODEL_ID=${PI_PLAN_SWAP_ID:-qwen4-35b-iq4xs-local}; PI_MODEL=${PI_PLAN_MODEL:-qwen4/qwen4-35b-iq4xs-local}   # per-machine override: ~/.config/pi-local/env
+MODEL_ID=${PI_PLAN_SWAP_ID:-qwen4-35b-iq3xxs-local}; PI_MODEL=${PI_PLAN_MODEL:-qwen4/qwen4-35b-iq3xxs-local}   # per-machine override: ~/.config/pi-local/env
 # No task = no argument that is not a flag (or the value of --thinking/--model/--name). pi-pe passes -p "task".
 NEXTMODE=1; skip=0
 for a in "$@"; do

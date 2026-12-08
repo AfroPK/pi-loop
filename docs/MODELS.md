@@ -15,7 +15,7 @@ Why ISTA's file (2026-12-08): it needs ~14 GB on the GPU instead of ~19.5 GB, so
 writing; ISTA reports 100.2% of the BF16 model's five-benchmark average (at reasoning effort xhigh, two agent tests
 run once). Measured with the desktop holding ~1.8 GB of VRAM, where Unsloth UD-IQ4_XS ran at 17-32 tok/s and ~175 tok/s
 prompt reading; on a clean desktop IQ4_XS gave 32-37 tok/s and ~650-770. Both scored 8/8 on a small exact-answer check.
-The n-gram table is Unsloth's IQ4_NL shard 2 (ISTA's Q8_0/BF16 tables were not tested here). Previous file: Unsloth UD-IQ4_XS, ncmoe 29.
+The llama-swap/Pi id is `qwen4-35b-iq3xxs-local` (renamed from `qwen4-35b-iq4xs-local`, which stays a llama-swap alias). The n-gram table is Unsloth's IQ4_NL shard 2 (ISTA's Q8_0/BF16 tables were not tested here). Previous file: Unsloth UD-IQ4_XS, ncmoe 29.
 
 Qwen4 context (measured with IQ4_XS): 100K with a q4_1 KV cache measured the same speed; 100K q8 or 128K q4_1 fill the 12 GB card and prompt
 reading drops to ~180 tok/s. The executor moved from Inkling to Qwen4 on 2026-12-05 because the swaps cost 35 s (to Inkling) + 68 s (back to
