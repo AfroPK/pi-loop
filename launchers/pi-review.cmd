@@ -1,5 +1,5 @@
 @echo off
-REM REVIEWER: a FRESH Qwen4 session (clean 128K context, thinking high) checks PLAN.md against the task and appends a
+REM REVIEWER: a FRESH Qwen4 session (clean 96K context, thinking high) checks PLAN.md against the task and appends a
 REM "### REVIEW CORRECTIONS" block + one extra step above ## Verify. It never deletes or rewrites existing steps.
 REM Usage: pi-review [TASK-file] [pi args]   (add -p to run non-interactively)
 setlocal

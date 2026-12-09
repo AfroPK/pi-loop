@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PLANNER: Qwen4 35B-A3B (llama-swap id qwen4-35b-iq3xxs-local, 128K) at thinking high. Writes PLAN.md, PLAN.notes.md,
+# PLANNER: Qwen4 35B-A3B (llama-swap id qwen4-35b-iq3xxs-local, 96K) at thinking high. Writes PLAN.md, PLAN.notes.md,
 # PLAN.files/ (code written once) and PLAN.next.md (later slices). It may run bash for checks and a rehearsal in
 # PLAN.rehearsal/, but planner.md forbids changing project files.
 # Usage: pi-plan "task" [pi args]  |  pi-plan TASK.md  |  pi-plan  (no task: plan the next slice of PLAN.next.md)

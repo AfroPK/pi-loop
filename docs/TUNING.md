@@ -75,11 +75,15 @@ own dedicated VRAM from Windows' "GPU Process Memory" counter.
 |---|---|---|---|---|---|
 | 64K q8_0 | 26 | 45-54 | ~650 | 32K needle, 770 tok/s | 9.87 GB |
 | 96K q8_0 | 28 | 38-44 | ~525 | 32K needle | 9.96 GB |
-| **128K q4_0 (default)** | 30 | 37-43 | ~680 | 119K needle: read at 444 tok/s, writes 29 | 9.90 GB |
+| **96K q4_0 (default)** | 27 | 45-54 | ~730 | 91K needle: read at 557 tok/s, writes 38 | 10.8 GB* |
+| 128K q4_0 | 30 | 37-43 | ~680 | 119K needle: read at 444 tok/s, writes 29 | 9.90 GB |
 | 192K q4_0 | 31 | 36-41 | ~645 | 32K needle | 10.11 GB |
 | 256K q4_0 | 34 | 33-37 | ~610 | 241K needle: read at 259 tok/s (15.5 min), writes 12 | 10.15 GB |
 
-256K q4_0 at ncmoe 32 still spilled. All needles passed.
+256K q4_0 at ncmoe 32 still spilled. All needles passed. 96K q4_0 at ncmoe 26 writes the same but reads only ~556 tok/s;
+ncmoe 28 writes 39-45. *96K was measured later with other apps holding less VRAM: llama-server then grows to ~10.8 GB in
+every setting (64K q8 and 128K q4_0 too, re-measured the same day), so peaks are only comparable within one session.
+96K q4_0's KV cache is smaller than 64K q8_0's, so it fits wherever 64K q8_0 fits.
 
 ## Pi settings that matter
 

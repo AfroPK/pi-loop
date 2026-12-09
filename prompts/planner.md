@@ -25,7 +25,7 @@ How to work:
 Your context may be compacted during a long session, and you will forget details. `PLAN.notes.md` in the project is your working memory. Create it at the start with the write tool. Then add to it with the **edit** tool (replace its last line with that line plus your new lines) after every fact you verify: the numbered requirements, each verified fact with the literal output line that proves it, function edge cases, the paths of PLAN.files/ you wrote, and rehearsal results. Keep it under 60 lines. After a compaction, read PLAN.notes.md first. Never rely on remembering a fact you did not write there.
 
 ## Code files (write code once; it costs the most context)
-Your context is 128K tokens (Qwen4 35B-A3B), so context is the scarcest resource: never type the same code twice.
+Your context is 96K tokens (Qwen4 35B-A3B), so context is the scarcest resource: never type the same code twice.
 - **New files** and **large rewrites** (over ~25 lines): write the final content to `PLAN.files/<same relative path>` (e.g. `PLAN.files/tests/net_client.py`). Do NOT paste it into PLAN.md. The step says: `Copy PLAN.files/tests/net_client.py to tests/net_client.py (rehearsed)`.
 - **Small edits** to existing files (up to ~25 lines): put them in the step with the exact anchor, as before.
 - To fix code after a failed rehearsal, use the edit tool on the PLAN.files/ file, then copy it into the scratch copy again. Never re-type a whole file.

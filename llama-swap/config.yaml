@@ -29,17 +29,17 @@ models:
   # Previous file, Unsloth UD-IQ4_XS (both shards, ncmoe 29, no --ple): 32-37 tok/s, ~650-770 tok/s on a clean desktop.
   # --load-mode none is essential (mmap'd runs gave 12-29 tok/s); --lazy-mode on reads the 11 GB per-layer
   # n-gram table from disk; -ot keeps that table on the CPU. Expert caches above ~1-1.5 GB read prompts 4x slower.
-  # DEFAULT since 2026-12-08: 128K q4_0 KV at ncmoe 30 + MTP n3 = 37-43 tok/s writing, ~680 tok/s prompt reading, 119K needle
-  # PASS (read at 444 tok/s, writes 29 there), peak 9.9 GB. Use q4_0, not q4_1: q4_1 has no flash-attention kernel in
+  # DEFAULT since 2026-12-08: 96K q4_0 KV at ncmoe 27 + MTP n3 = 45-54 tok/s writing, ~730 tok/s prompt reading, 91K needle
+  # PASS (read at 557 tok/s, writes 38 there). 128K q4_0 needed ncmoe 30 and wrote 37-43, so it was dropped. Use q4_0, not q4_1: q4_1 has no flash-attention kernel in
   # llama.cpp's default build (converts to f16; 256K q4_1 crashed). More context at ncmoe 26 spills (~180 tok/s reading).
   # See docs/TUNING.md for the 10.5 GB sweep. No vision: --no-mmproj.
   # Renamed from qwen4-35b-iq4xs-local on 2026-12-08; the alias keeps older Pi configs working.
   "qwen4-35b-iq3xxs-local":
-    aliases: ["qwen4-35b-iq4xs-local", "qwen4-35b-iq3xxs-128k"]
+    aliases: ["qwen4-35b-iq4xs-local", "qwen4-35b-iq3xxs-96k"]
     cmd: >-
       ${server} --model ${models}\ISTA-DASLab\Qwen4-35B-A3B-GSQ-RCO-GGUF\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf
-      --ple ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 131072
-      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 30 --moe-cache-mib 1000
+      --ple ${models}\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf --ctx-size 98304
+      --gpu-layers 999 --fit off -ot per_layer_token_embd=CPU --n-cpu-moe 27 --moe-cache-mib 1000
       --load-mode none --lazy-mode on --threads 8 --flash-attn on -b 2048 -ub 2048
       --cache-type-k q4_0 --cache-type-v q4_0 --cache-ram 0 --parallel 1 --jinja --no-mmproj
       ${mtp3} --temp 0.6 --top-k 20 --top-p 0.95 --min-p 0.01 --presence-penalty 1.5 --n-predict 32768

@@ -7,8 +7,8 @@ per test. Treat them as directional.
 
 | Role | Model | Quant / file | Context | Speed | Notes |
 |---|---|---|---|---|---|
-| Planner, reviewers | Qwen4 35B-A3B (MoE) | ISTA-DASLab GSQ-RCO IQ3_XXS (since 2026-12-08) + n-gram table via `--ple`, experts partly in RAM, MTP n3 | 128K q4_0 | 34-43 tok/s short, ~34 at 32K, 29 at 119K; prompts ~680 tok/s, ~750 at 36K, 444 at 119K | thinking high (medium caps it at ~4K thinking tokens per step) |
-| Executor | Qwen4 35B-A3B, fresh session | the same server | 128K q4_0 | as above | thinking medium (~4K-token thinking budget per step) |
+| Planner, reviewers | Qwen4 35B-A3B (MoE) | ISTA-DASLab GSQ-RCO IQ3_XXS (since 2026-12-08) + n-gram table via `--ple`, experts partly in RAM, MTP n3 | 96K q4_0 | 45-54 tok/s short, ~47 at 32K, 38 at 91K; prompts ~730 tok/s, ~825 at 36K, 557 at 91K | thinking high (medium caps it at ~4K thinking tokens per step) |
+| Executor | Qwen4 35B-A3B, fresh session | the same server | 96K q4_0 | as above | thinking medium (~4K-token thinking budget per step) |
 | Executor (alternative) | Inkling 2 Mini (MoE) | Q4_0 + DSpark drafter on RedStrata (WSL2) | 200K q8_0 | 44-46 tok/s short, 40 at 16K; prompts ~509 tok/s | thinking low; needs a model swap each way |
 
 Why ISTA's file (2026-12-08): it needs ~14 GB on the GPU instead of ~19.5 GB, so ncmoe 27 instead of 29 and faster
@@ -16,8 +16,8 @@ writing; ISTA reports 100.2% of the BF16 model's five-benchmark average (at reas
 run once). Measured with the desktop holding ~1.8 GB of VRAM, where Unsloth UD-IQ4_XS ran at 17-32 tok/s and ~175 tok/s
 prompt reading; on a clean desktop IQ4_XS gave 32-37 tok/s and ~650-770. Both scored 8/8 on a small exact-answer check.
 Context (2026-12-08): a sweep that kept llama-server under 10.5 GB of VRAM (so the PC stays usable) found 64K q8_0 at
-ncmoe 26 the fastest (45-54 tok/s, kept as llama-swap id `qwen4-35b-iq3xxs-64k`), and 128K q4_0 at ncmoe 30 the best
-long-context setup, now the default for every role. 256K q4_0 at ncmoe 34 also works (`qwen4-35b-iq3xxs-256k`) but takes
+ncmoe 26 the fastest (45-54 tok/s, kept as llama-swap id `qwen4-35b-iq3xxs-64k`). 96K q4_0 at ncmoe 27 writes just as
+fast with 50% more context and is the default for every role; 128K q4_0 at ncmoe 30 was slower (39-45 tok/s) and was dropped. 256K q4_0 at ncmoe 34 also works (`qwen4-35b-iq3xxs-256k`) but takes
 ~15 minutes to read a full window. Details in docs/TUNING.md.
 
 The llama-swap/Pi id is `qwen4-35b-iq3xxs-local` (renamed from `qwen4-35b-iq4xs-local`, which stays a llama-swap alias). The n-gram table is Unsloth's IQ4_NL shard 2 (ISTA's Q8_0/BF16 tables were not tested here). Previous file: Unsloth UD-IQ4_XS, ncmoe 29.
