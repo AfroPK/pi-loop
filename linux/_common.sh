@@ -4,6 +4,8 @@
 #   PI_BIN=pi-bolt                                    # optional Pi binary (default: pi; pi-bolt cuts cold start from ~250ms to ~33ms)
 #   PI_BASH_GUARD_AUTO_ALLOW=auto                     # pass --bash-guard-auto-allow in headless -p runs (auto|1|0)
 #   PI_POST_SLICE_HOOK='node scripts/log-slice.mjs'   # optional shell command run after each slice's code review
+#   PI_DISCORD_RPC=1                                  # Discord Rich Presence for pi-loop (with or without --tui; set 0 to disable)
+#   PI_DISCORD_CLIENT_ID=...                          # override Discord App Client ID (default: public pi-loop app)
 #   PI_EXTRA_TOOLS=web_search,web_fetch,look          # appended to the planner/reviewer tool lists
 #   PI_EXCLUDE_TOOLS='ssh-*,call_model,mcp__*'        # passed as --exclude-tools to every role ...
 #   PI_EXEC_EXCLUDE_TOOLS='ssh-*,call_model'          # ... except pi-exec, if this is set

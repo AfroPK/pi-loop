@@ -60,6 +60,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 | Shell for agents | bash 4+ with coreutils and `curl` | Git for Windows (Git Bash), set Pi's `shellPath` |
 | Feed and checks | Python 3 (stdlib) as `python3` | Python 3 as `python`; `windows\bin\python3` maps it |
 | `--tui` (optional, [TUI](docs/TUI.md)) | built-in `curses` + `/sys/class/drm` VRAM | `pip install windows-curses` + native PDH VRAM |
+| Discord Rich Presence (optional) | stdlib Python UNIX socket (`PI_DISCORD_RPC=0` disables) | stdlib Python named pipe (`PI_DISCORD_RPC=0` disables) |
 | `--tmux` (optional) | `tmux` | not available |
 | Web / vision (optional) | `web_search`, `web_fetch`, `look` (or Firecrawl MCP) | the same |
 
@@ -83,7 +84,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 - llama-swap holds one model at a time for everyone using it — don't run two jobs at once.
 - Model IDs live in three places and must match: the launchers, llama-swap's `config.yaml`, and Pi's `models.json`.
 - A plain `pi-loop` resumes wherever the files on disk say, after a stop or Ctrl-C. Pass `--post-slice "<cmd>"` (or set `PI_POST_SLICE_HOOK`) to run a devlog/commit/tag hook automatically after each slice's code review. `--tmux` doesn't work on Windows.
-- 2026-12-22: upgraded `pi-loop` for 128K Qwen4 + Vite/TS/Rust projects (`pi-bolt` backend support, `bash-guard` auto-allow in headless runs, `PLAN.slice.md` per-slice plan reviews, `node_modules`/`.codegraph`/`dist` snapshot excludes, `--post-slice` hook, and an async zero-flicker TUI with live Windows VRAM and CTX/KV% telemetry).
+- 2026-12-22: upgraded `pi-loop` for 128K Qwen4 + Vite/TS/Rust projects (`pi-bolt` backend support, `bash-guard` auto-allow in headless runs, `PLAN.slice.md` per-slice plan reviews, `node_modules`/`.codegraph`/`dist` snapshot excludes, `--post-slice` hook, automatic Discord Rich Presence with or without `--tui`, and an async zero-flicker TUI with live Windows VRAM and CTX/KV% telemetry).
 - First run (previous Swift + Ornith pair) on a two-slice todo CLI: 8/8 tests, every command and error path correct. The first code review found a real pass-counter bug and missed a ko-rule bug, with no false findings.
 - MIT for the scripts and prompts. The models have their own licences.
 

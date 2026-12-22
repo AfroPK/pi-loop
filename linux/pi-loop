@@ -33,7 +33,30 @@ fi
 export PI_FEED=1
 B=$'\033[1m'; R=$'\033[0m'; [ -t 1 ] || { B=; R=; }
 T0=$(date +%s)
-hdr() { local e=$(( $(date +%s) - T0 )); printf '\n%s══ %s  (total %dm%02ds)%s\n' "$B" "$*" $((e/60)) $((e%60)) "$R"; }
+RPC_PID=
+rpc_set() {
+  [ "${PI_DISCORD_RPC:-1}" = 0 ] && return 0
+  mkdir -p PLAN.loop
+  python3 -c 'import json,os,sys
+p="PLAN.loop/.rpc.json"; cur={}
+try: cur=json.load(open(p,encoding="utf-8"))
+except Exception: pass
+cur.update({"folder":os.path.basename(os.getcwd()),"slice":sys.argv[1],"stage":sys.argv[2],"t0":int(sys.argv[3]),"turns":0,"action":sys.argv[4]})
+tmp=f"{p}.{os.getpid()}.tmp"; json.dump(cur,open(tmp,"w",encoding="utf-8")); os.replace(tmp,p)' "$1" "$2" "$T0" "$3" 2>/dev/null || true
+}
+cleanup_rpc() { rm -f PLAN.loop/.rpc.alive PLAN.loop/.rpc.json PLAN.loop/.rpc.json.*.tmp 2>/dev/null || true; [ -n "$RPC_PID" ] && kill "$RPC_PID" 2>/dev/null || true; }
+trap cleanup_rpc EXIT
+hdr() {
+  local e=$(( $(date +%s) - T0 ))
+  printf '\n%s══ %s  (total %dm%02ds)%s\n' "$B" "$*" $((e/60)) $((e%60)) "$R"
+  case "$*" in
+    "slice "*": "*)
+      local sl st; sl="${*#slice }"; sl="${sl%%:*}"; st="${*#*: }"; st="${st%%  *}"; st="${st%% (*}"
+      rpc_set "$sl" "$st" "starting $st" ;;
+    DONE:*|STOPPED:*)
+      rpc_set "${slice:-}" "${*%%:*}" "" ;;
+  esac
+}
 open_boxes() { grep -c '^- \[ \]' PLAN.md 2>/dev/null || true; }
 # Real blockers only: models often write "(none)", "None.", "- n/a" under the heading
 blockers() { awk '/^## Blockers/{f=1;next} /^## /{f=0} f && NF' PLAN.md 2>/dev/null | grep -v '^<!--' \
@@ -69,6 +92,12 @@ if [ -n "$TASK" ]; then
   if [ -f "$TASK" ]; then cp -f "$TASK" PLAN.task.md; else printf '%s\n' "$TASK" > PLAN.task.md; fi
 fi
 mkdir -p PLAN.loop
+if [ "${PI_DISCORD_RPC:-1}" != 0 ] && [ -f "$D/pi-discord-rpc.py" ]; then
+  : > PLAN.loop/.rpc.alive
+  rpc_set "-" "starting" "loading model"
+  python3 "$D/pi-discord-rpc.py" "$$" "$PWD" "$T0" >/dev/null 2>&1 &
+  RPC_PID=$!
+fi
 
 # The next step is decided from the files on disk, so pi-loop can resume at any point (after a stop, crash or Ctrl-C).
 done0=$(ls PLAN.done-*.md 2>/dev/null | wc -l); slice=$done0; planned=0; fixrounds=0
