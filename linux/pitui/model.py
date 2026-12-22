@@ -232,7 +232,9 @@ class PlanInfo:
     exists: bool = False
 
 
-BLANK_BLOCKER = re.compile(r"(?i)^[\s*_-]*(\([^)]*\)|<!--.*-->|(none|n/?a|no blockers?|nothing|empty|nil|tbd)\b.*?)[.\s]*$")
+BLANK_BLOCKER = re.compile(
+    r"(?i)^[\s*_-]*(\([^)]*\)|<!--.*-->|\((none|n/?a|no blockers?)\).*|(none|n/?a|no blockers?)[.:;\s—–-]+note:.*|(none|n/?a|no blockers?|nothing|empty|nil|tbd)\b.*?)[.\s]*$"
+)
 
 
 def _read(p):

@@ -58,9 +58,11 @@ hdr() {
   esac
 }
 open_boxes() { grep -c '^- \[ \]' PLAN.md 2>/dev/null || true; }
-# Real blockers only: models often write "(none)", "None.", "- n/a" under the heading
+# Real blockers only: models often write "(none)", "None.", "- n/a", or "(none) Note: ..." under the heading
 blockers() { awk '/^## Blockers/{f=1;next} /^## /{f=0} f && NF' PLAN.md 2>/dev/null | grep -v '^<!--' \
   | grep -viE '^[[:space:]*_-]*\(?(none|n/?a|no blockers?|nothing|empty|nil|tbd)\b[^a-z]*(yet|so far)?[^a-z]*\)?[.[:space:]]*$' \
+  | grep -viE '^[[:space:]*_-]*\((none|n/?a|no blockers?)\)' \
+  | grep -viE '^[[:space:]*_-]*(none|n/?a|no blockers?)[.:;[:space:]—–-]+note:' \
   | grep -vE '^[[:space:]*_-]*\([^)]*\)[.[:space:]]*$' | head -3; }   # also any line that is only "(...)"
 stop() { hdr "STOPPED: $*"; echo "Files: PLAN.md, PLAN.review.md, PLAN.next.md; sessions in PLAN.loop/"; exit 1; }
 # Small models drift on heading levels ("# Slice 2", "### Slice: ..."); pi-plan and this loop expect "## Slice".
