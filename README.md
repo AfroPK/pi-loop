@@ -70,7 +70,7 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 
 | Path | What |
 |---|---|
-| `linux/` | bash launchers, `pi-feed.py`, `pi-loop-tui` + `pitui/` (full-screen view, with tests), Linux environment example, llama-swap config + systemd unit |
+| `linux/` | bash launchers, `pi-feed.py`, `pi-discord-rpc.py` (Discord Rich Presence), `pi-loop-tui` + `pitui/` (full-screen view, with tests), Linux environment example, llama-swap config + systemd unit |
 | `windows/` | `pi-loop.cmd` (runs the bash scripts under Git Bash), `bin/` shims, Windows TUI |
 | `launchers/` | Windows `pi-plan`, `pi-review`, `pi-exec`, `pi-pe`, `pi-stop`, `ensure-server.ps1` |
 | `prompts/` | planner, reviewer, executor and code-reviewer role rules, plus `environment.example.md` |
