@@ -226,6 +226,14 @@ class Keys(unittest.TestCase):
         self.press("s")
         self.assertIs(self.ui.side, False)              # 100 wide shows the panel, so s hides it
 
+    def test_mouse_wheel_scrolls(self):
+        keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", keys.WHEEL_UP)
+        self.assertFalse(self.ui.follow)
+        self.assertEqual(self.ui.scroll, 3)
+        keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", keys.WHEEL_DOWN)
+        self.assertTrue(self.ui.follow)
+        self.assertEqual(self.ui.scroll, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

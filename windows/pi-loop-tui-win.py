@@ -44,7 +44,37 @@ class _CSBI(ctypes.Structure):
                 ("win", wintypes.SMALL_RECT), ("maxwin", wintypes._COORD)]
 class _Screen:
     _con = None
-    def __init__(self, scr): self._scr = scr
+    _cin = None
+    _cin_orig = None
+    def __init__(self, scr):
+        self._scr = scr
+        self._enable_mouse()
+    def _enable_mouse(self):
+        # Windows Terminal / conhost leaves ENABLE_QUICK_EDIT_MODE (0x0040) on by default, which intercepts
+        # mouse wheel & clicks before PDCurses ever sees them. Enable ENABLE_MOUSE_INPUT (0x0010) +
+        # ENABLE_EXTENDED_FLAGS (0x0080) and clear QuickEdit; restore the original console mode on exit.
+        try:
+            if self._cin is None:
+                h = _k32.CreateFileW("CONIN$", 0xC0000000, 3, None, 3, 0, None)
+                if h in (None, 0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF): return
+                mode = wintypes.DWORD(0)
+                if not _k32.GetConsoleMode(wintypes.HANDLE(h), ctypes.byref(mode)):
+                    _k32.CloseHandle(wintypes.HANDLE(h)); return
+                self._cin, self._cin_orig = h, mode.value
+                atexit.register(self._restore_mouse)
+            new_mode = (self._cin_orig | 0x0010 | 0x0080) & ~0x0040
+            _k32.SetConsoleMode(wintypes.HANDLE(self._cin), new_mode)
+        except Exception:
+            pass
+    def _restore_mouse(self):
+        if self._cin is not None:
+            try:
+                if self._cin_orig is not None:
+                    _k32.SetConsoleMode(wintypes.HANDLE(self._cin), self._cin_orig)
+                _k32.CloseHandle(wintypes.HANDLE(self._cin))
+            except Exception:
+                pass
+            self._cin = None
     def __getattr__(self, name): return getattr(self._scr, name)
     def _console_size(self):
         if self._con is None:   # after initscr, so CONOUT$ is curses' buffer

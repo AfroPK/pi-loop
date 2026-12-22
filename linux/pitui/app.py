@@ -153,7 +153,10 @@ def loop(scr, sess):
     scr.timeout(200)
     attrs = theme(use_color())
     try:
-        curses.mousemask(keys.WHEEL_UP | keys.WHEEL_DOWN)
+        curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        curses.mouseinterval(0)
+        if hasattr(scr, "_enable_mouse"):
+            scr._enable_mouse()
     except (curses.error, AttributeError):
         pass
     ui = view.UI()
