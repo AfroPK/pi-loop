@@ -73,7 +73,7 @@ new_plan() { rm -f PLAN.loop/plan-reviewed PLAN.loop/exec-tries PLAN.loop/review
 # Code is reviewed once PLAN.review.md has a verdict; a timed-out review ("VERDICT: NONE") is retried once.
 code_reviewed() {
   [ -f PLAN.review.md ] || return 1
-  head -1 PLAN.review.md | grep -q '^VERDICT: NONE' || return 0
+  grep -q '^VERDICT: NONE' PLAN.review.md || return 0
   [ "$(cat PLAN.loop/review-tries 2>/dev/null || echo 0)" -ge 2 ]
 }
 
@@ -176,7 +176,7 @@ while :; do
     t=$(cat PLAN.loop/review-tries 2>/dev/null || echo 0); echo $((t + 1)) > PLAN.loop/review-tries
     [ "$t" -gt 0 ] && hdr "slice $slice: code review (retry: the last one ended without a verdict)" || hdr "slice $slice: code review"
     "$D/pi-code-review" -p || echo "[pi-loop] code review failed or timed out"
-    echo "[pi-loop] $(head -1 PLAN.review.md 2>/dev/null)"
+    echo "[pi-loop] $(grep -m1 '^VERDICT:' PLAN.review.md 2>/dev/null || head -1 PLAN.review.md 2>/dev/null)"
     if [ -n "$POST_SLICE" ] && code_reviewed; then
       hdr "slice $slice: post-slice hook"
       PI_SLICE="$slice" bash -c "$POST_SLICE" || echo "[pi-loop] post-slice hook exited $?"

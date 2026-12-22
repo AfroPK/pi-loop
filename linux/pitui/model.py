@@ -257,7 +257,9 @@ def read_plan(folder="."):
         if blk:
             real = [l.strip() for l in blk.group(1).splitlines() if l.strip() and not BLANK_BLOCKER.match(l)]
             info.blocker = real[0] if real else ""
-    info.code_review = (_read(os.path.join(folder, "PLAN.review.md")).splitlines() or [""])[0].strip()
+    rev = _read(os.path.join(folder, "PLAN.review.md"))
+    vm = re.search(r"^VERDICT:.*$", rev, re.M)
+    info.code_review = vm.group(0).strip() if vm else (rev.splitlines() or [""])[0].strip()
     info.queued = [q.strip() for q in re.findall(r"^#{1,4} *Slice:? *(.*)$", _read(os.path.join(folder, "PLAN.next.md")), re.M)]
     info.finished = len(glob.glob(os.path.join(folder, "PLAN.done-*.md")))
     return info

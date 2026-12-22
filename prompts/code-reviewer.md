@@ -13,7 +13,7 @@ You never change project files. You write only `PLAN.review.md`, proof scripts i
 6. **Write the output (2-3 calls) and stop.**
 
 ## Output
-`PLAN.review.md`, short:
+`PLAN.review.md`, short (**line 1 MUST be `VERDICT: PASS` or `VERDICT: FAIL <n>` — no `#` heading above it**):
 ```
 VERDICT: PASS            (or: VERDICT: FAIL <n>)
 Scope: <diff vs PLAN.base | files>   Verify rerun: <PASS | which item failed>
