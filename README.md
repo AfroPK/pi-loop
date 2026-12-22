@@ -16,22 +16,22 @@
 No cloud API, no keys. Qwen4 35B-A3B does every role: it writes a verified plan, then fresh Qwen4 sessions review it, execute it slice by slice, and review the code. It is a mixture-of-experts model with its experts partly in system RAM. Because one model does all four roles, the loop never waits for llama-swap to swap models.
 
 > [!NOTE]
-> Needs a llama.cpp `llama-server` build for your GPU (b13002+ for Qwen4), llama-swap and ~32 GB of RAM. [RedStrata](https://github.com/0FL01/RedStrata) (WSL2 on Windows) is only needed for the optional Inkling executor. Tested on an AMD RX 6750 XT 12 GB on ROCm; NVIDIA 12 GB should work with a CUDA build but is untested here.
+> Needs a local OpenAI-compatible server behind `llama-swap` — either [RustingStrata](https://github.com/AfroPK/rdna2-qwen4) (Vulkan, 128K ctx, ~92–113 tok/s on a 12 GB RX 6750 XT) or a GPU `llama.cpp` `llama-server` build (b13002+ for Qwen4) — plus ~32 GB of system RAM. Works with `pi` or `pi-bolt` (`PI_BIN=pi-bolt`). NVIDIA 12 GB should work with a CUDA build as well.
 
 <p><img src=".github/assets/section-how-it-works.png" alt="02 How it works" width="100%"></p>
 
 ```
- pi-pe "task"
+ pi-loop --tui "task"
    │
-   ├─ pi-plan    Qwen4 35B-A3B (IQ3_XXS + MTP, 96K ctx)   thinking high  → PLAN.md, PLAN.files/, PLAN.notes.md
-   ├─ pi-review  Qwen4 35B-A3B, fresh session              thinking high  → appends ### REVIEW CORRECTIONS
-   ├─ pi-exec    Qwen4 35B-A3B, fresh session              thinking medium → edits code, ticks boxes, runs Verify
-   └─ pi-code-review  Qwen4, fresh session                 thinking high  → PLAN.review.md; proven bugs become
-                                                                            a fix slice at the top of PLAN.next.md
+   ├─ pi-plan         Qwen4 35B-A3B (IQ3_XXS + MTP, 128K ctx)  thinking xhigh → PLAN.md, PLAN.files/, PLAN.notes.md
+   ├─ pi-review       Qwen4 35B-A3B, fresh session             thinking xhigh → checks PLAN.slice.md / PLAN.task.md, appends ### REVIEW CORRECTIONS
+   ├─ pi-exec         Qwen4 35B-A3B, fresh session             thinking high  → edits code, ticks boxes, runs Verify
+   ├─ pi-code-review  Qwen4 35B-A3B, fresh session             thinking xhigh → PLAN.review.md; proven bugs become a fix slice atop PLAN.next.md
+   └─ --post-slice    (optional hook)                                         → auto-log telemetry, git commit, tag & push per slice
                  ▲ one model for every role, so llama-swap never swaps mid-loop
 ```
 
-The file is ISTA-DASLab's GSQ-RCO IQ3_XXS of Qwen4 (14 GB on the GPU; ISTA reports 100.2% of the full model's benchmark average). With its own multi-token prediction head (`draft-mtp`) it writes 39-47 tok/s and reads prompts at ~550-660 tok/s. A swap to a second executor model and back cost 35 s + 68 s per slice, plus re-reading the prompt, so the executor is Qwen4 too. Inkling 2 Mini on RedStrata (200K context) is still configured as an alternative executor: set `PI_EXEC_MODEL`/`PI_EXEC_SWAP_ID` in `~/.config/pi-local/env`. The prompts force small slices, code written once into `PLAN.files/`, a rehearsal in a scratch copy and a mandatory self-test, so "done" means proven. `pi-code-review` only reviews what `pi-exec` changed, and every finding needs a proof script and its real output — at most 3 correctness findings, no style.
+The default model is ISTA-DASLab's GSQ-RCO IQ3_XXS of Qwen4 (with its `ngram-BF16` PLE table; ISTA reports 100.2% of the full model's benchmark average). On my 12 GB RX 6750 XT with RustingStrata Vulkan at 128K q4 KV it writes ~92–113 tok/s and reads prompts at ~1,000 tok/s (on llama.cpp ROCm b13019 with `draft-mtp` it runs 39–47 tok/s). Keeping every role on Qwen4 avoids swapping models mid-loop; Inkling 2 Mini is still supported as an alternative executor via `~/.config/pi-local/env`. The prompts enforce small slices, code written once into `PLAN.files/`, a scratch rehearsal in `PLAN.rehearsal/` (excluding `node_modules`/`.codegraph`/`dist` and linking `node_modules` instead of copying it), and a mandatory `--selftest` log proof. `pi-review` checks Slice 2+ against `PLAN.slice.md` (the popped slice, not the whole original spec), and `pi-code-review` diffs against `PLAN.base/` so every finding is backed by a real proof script.
 
 <p><img src=".github/assets/section-quick-start.png" alt="03 Quick start" width="100%"></p>
 
@@ -55,13 +55,13 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 
 | Needed for | Linux | Windows 10/11 |
 |---|---|---|
-| Pi | Node.js 22+, `pi` on PATH | the same (`pi` lands in `%APPDATA%\npm`) |
-| Models | GPU `llama-server` build, llama-swap, the Qwen4 GGUF + n-gram table | the same; llama-swap in `C:\llama-swap` |
+| Pi | Node.js 22+, `pi` (or `pi-bolt`) on PATH | the same (`pi` in `%APPDATA%\npm`, or `PI_BIN=pi-bolt`) |
+| Models | RustingStrata Vulkan or GPU `llama-server`, llama-swap, Qwen4 GGUF + n-gram table | the same; llama-swap in `C:\llama-swap` |
 | Shell for agents | bash 4+ with coreutils and `curl` | Git for Windows (Git Bash), set Pi's `shellPath` |
 | Feed and checks | Python 3 (stdlib) as `python3` | Python 3 as `python`; `windows\bin\python3` maps it |
-| `--tui` (optional, [TUI](docs/TUI.md)) | built-in `curses` | `pip install windows-curses` |
+| `--tui` (optional, [TUI](docs/TUI.md)) | built-in `curses` + `/sys/class/drm` VRAM | `pip install windows-curses` + native PDH VRAM |
 | `--tmux` (optional) | `tmux` | not available |
-| Web search (optional) | Firecrawl MCP + `pi-mcp-adapter` | the same |
+| Web / vision (optional) | `web_search`, `web_fetch`, `look` (or Firecrawl MCP) | the same |
 
 `linux/` has the bash launchers, a Linux llama-swap config (same flags, not re-measured on Linux) and a systemd user unit. Every role's model can be changed per machine in `~/.config/pi-local/env` without touching the scripts.
 
@@ -82,8 +82,8 @@ Or run the steps yourself so you can read the plan first: `pi-plan "task"` → `
 
 - llama-swap holds one model at a time for everyone using it — don't run two jobs at once.
 - Model IDs live in three places and must match: the launchers, llama-swap's `config.yaml`, and Pi's `models.json`.
-- A plain `pi-loop` resumes wherever the files on disk say, after a stop or Ctrl-C. `--tmux` doesn't work on Windows.
-- 2026-12-05: switched from Swift 1.5 27B + Ornith 1.5 9B (both all-VRAM) to Qwen4 + Inkling; the old pair is in git history and [MODELS](docs/MODELS.md). Later the same day the executor moved to Qwen4 as well, so the loop has no model swaps. The full loop has not been re-run on Qwen4 yet.
+- A plain `pi-loop` resumes wherever the files on disk say, after a stop or Ctrl-C. Pass `--post-slice "<cmd>"` (or set `PI_POST_SLICE_HOOK`) to run a devlog/commit/tag hook automatically after each slice's code review. `--tmux` doesn't work on Windows.
+- 2026-12-22: upgraded `pi-loop` for 128K Qwen4 + Vite/TS/Rust projects (`pi-bolt` backend support, `bash-guard` auto-allow in headless runs, `PLAN.slice.md` per-slice plan reviews, `node_modules`/`.codegraph`/`dist` snapshot excludes, `--post-slice` hook, and an async zero-flicker TUI with live Windows VRAM and CTX/KV% telemetry).
 - First run (previous Swift + Ornith pair) on a two-slice todo CLI: 8/8 tests, every command and error path correct. The first code review found a real pass-counter bug and missed a ko-rule bug, with no false findings.
 - MIT for the scripts and prompts. The models have their own licences.
 

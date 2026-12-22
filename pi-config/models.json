@@ -14,25 +14,35 @@
           "enable_thinking": {
             "$var": "thinking.enabled"
           },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          },
           "preserve_thinking": true
-        },
-        "thinkingTokenBudgetField": "thinking_budget_tokens"
+        }
       },
       "models": [
         {
           "id": "qwen4-35b-iq3xxs-local",
-          "name": "Qwen4 35B-A3B ISTA IQ3_XXS, 96K q4_0 (every role)",
+          "name": "Qwen4 35B-A3B ISTA IQ3_XXS + ngram-BF16, 128K q4 (every role)",
           "reasoning": true,
           "input": [
             "text"
           ],
-          "contextWindow": 98304,
-          "maxTokens": 16384,
+          "contextWindow": 131072,
+          "maxTokens": 32768,
           "cost": {
             "input": 0,
             "output": 0,
             "cacheRead": 0,
             "cacheWrite": 0
+          },
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "xhigh"
           }
         }
       ]

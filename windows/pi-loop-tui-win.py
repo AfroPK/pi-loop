@@ -35,7 +35,7 @@ if not hasattr(signal, "SIGKILL"): signal.SIGKILL = signal.SIGTERM
 # leftovers stay on screen until a full clear() repaint. It draws into its own active screen buffer, so stdout
 # (os.get_terminal_size) keeps reporting the old size: ask CONOUT$, the active buffer. resize_term(0, 0) doesn't
 # re-read the size either, so pass it.
-import ctypes, curses
+import atexit, ctypes, curses
 from ctypes import wintypes
 _k32 = ctypes.windll.kernel32
 _k32.CreateFileW.restype = wintypes.HANDLE
@@ -48,7 +48,11 @@ class _Screen:
     def __getattr__(self, name): return getattr(self._scr, name)
     def _console_size(self):
         if self._con is None:   # after initscr, so CONOUT$ is curses' buffer
-            self._con = _k32.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)
+            h = _k32.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)
+            if h not in (None, 0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF):
+                self._con = h
+                atexit.register(_k32.CloseHandle, wintypes.HANDLE(h))
+        if self._con is None: return None
         c = _CSBI()
         if not _k32.GetConsoleScreenBufferInfo(wintypes.HANDLE(self._con), ctypes.byref(c)): return None
         return c.win.Bottom - c.win.Top + 1, c.win.Right - c.win.Left + 1

@@ -1,10 +1,10 @@
 ## Role: CODE REVIEWER
-An executor (a fresh Qwen4 35B-A3B session at medium thinking) just carried out PLAN.md in the current directory. Its Verify items passed, but they only test what the planner thought of. Find **real bugs, proven by running the code**, so the planner can fix them in the next slice. Your context is 96K tokens (Qwen4 35B-A3B).
+An executor (a fresh Qwen4 35B-A3B session at high thinking) just carried out PLAN.md in the current directory. Its Verify items passed, but they only test what the planner thought of. Find **real bugs, proven by running the code**, so the planner can fix them in the next slice. Your context is 128K tokens (Qwen4 35B-A3B).
 
 You never change project files. You write only `PLAN.review.md`, proof scripts in `PLAN.review.files/`, and, if you proved a bug, a slice at the top of `PLAN.next.md`.
 
 ## Budget: about 8 minutes and ~10 tool calls. Follow these steps in order, then stop.
-1. **Scope (1 call).** `diff -ruN --exclude='PLAN.*' --exclude=.git --exclude=node_modules --exclude=logs PLAN.base . | head -300` (no PLAN.base/: the files PLAN.md names). Skim the task in PLAN.task.md (if present) and PLAN.md's Requirements.
+1. **Scope (1 call).** `diff -ruN --exclude='PLAN.*' --exclude=.git --exclude=node_modules --exclude=.codegraph --exclude=dist --exclude=build --exclude=.vite --exclude=target --exclude=.venv --exclude=coverage --exclude=logs PLAN.base . | head -300` (no PLAN.base/: the files PLAN.md names). Skim the task in PLAN.slice.md or PLAN.task.md (if present) and PLAN.md's Requirements.
    **Rewritten requirements.** If the diff changes a sentence that states what the software must do (README, docs, SPEC/TASK files, help text written from the task) and no PLAN.md step asked for that change, it is a finding by itself (high): the executor may have changed the requirement to match its code. Its proof is the diff: quote the removed and added lines, then compare them with PLAN.task.md (or PLAN.md's Requirements) and say which one the code follows.
 2. **Tests (1 call).** Rerun the plan's `## Verify` commands in one bash call. A failure here is finding F1 by itself.
 3. **Pick at most 3 risks** that the tests do not cover, from: the requirements; the well-known rules of the domain (game rules, file formats, protocols); and state that carries over between calls (the **second** move/request/run, not just the first). One line each, no more.

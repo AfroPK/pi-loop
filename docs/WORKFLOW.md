@@ -7,7 +7,8 @@ predictable ways, and the workflow closes each one.
 
 | File | Written by | Purpose |
 |---|---|---|
-| `PLAN.task.md` | pi-pe | The task text, saved so the reviewer sees exactly what was asked |
+| `PLAN.task.md` | pi-loop | The original task text, saved for Slice 1's plan review |
+| `PLAN.slice.md` | pi-loop | The popped `## Slice` section for Slice 2+ so plan review checks against that slice, not the whole task |
 | `PLAN.md` | planner | Context (facts with quoted proof), Requirements table, Edge cases, Logging, checkbox Steps, Verify, Blockers |
 | `PLAN.notes.md` | planner | Working memory that survives context compaction: requirements, verified facts, rehearsal output |
 | `PLAN.files/<path>` | planner | Full content of new or largely rewritten files. Code is written once and the executor copies it, never retypes it |
@@ -36,7 +37,7 @@ predictable ways, and the workflow closes each one.
 - With Swift, higher thinking (high/xhigh) did not review better than medium. Qwen4 runs at high because its medium
   is only a ~4K-token thinking budget.
 
-**Executor** (`executor.md`, Qwen4 35B-A3B, thinking medium; Inkling 2 Mini briefly on 2026-12-05, Ornith 9B before)
+**Executor** (`executor.md`, Qwen4 35B-A3B, thinking high; Inkling 2 Mini briefly on 2026-12-05, Ornith 9B before)
 - Follows the plan, ticks a box only with proof, and lets corrections override listings.
 - Bounds every command with `timeout` and `| tail`. It must never use `find /`: one model walked the whole disk for
   hours.

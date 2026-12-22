@@ -1,4 +1,4 @@
-"""The app: starts pi-loop, reads its output on a thread, and runs the curses loop (render -> blit -> key).
+"""The app: starts pi-loop, reads its output on a thread, polls side info off the UI thread, and runs the curses loop.
 
 Terminal contract: alternate screen via curses.wrapper (restored on every exit, Ctrl-C included); colour only
 when the terminal has it and NO_COLOR / TERM=dumb are not set, and every state also has a symbol or word, so
@@ -34,10 +34,10 @@ def use_color():
 
 
 def theme(color):
-    """role -> curses attribute. Without colour, roles fall back to bold / dim / reverse."""
+    """role -> curses attribute. Clean 3-tone palette; without colour, falls back to bold / dim / reverse."""
     B, D, R = curses.A_BOLD, curses.A_DIM, curses.A_REVERSE
-    mono = {"title": B | R, "base": 0, "muted": D, "accent": B, "active": B, "success": B, "warn": B,
-            "error": B, "strong": B, "rule": D, "divider": B, "label": 0, "think": D, "section": B | curses.A_UNDERLINE,
+    mono = {"title": B, "base": 0, "muted": D, "accent": B, "active": B, "success": B, "warn": B,
+            "error": B, "strong": B, "rule": D, "divider": B, "label": B, "think": D, "section": B | curses.A_UNDERLINE,
             "key": B, "match": R, "current": B | curses.A_UNDERLINE, "border": 0}
     if not color:
         return mono
@@ -49,7 +49,7 @@ def theme(color):
         bg = curses.COLOR_BLACK
     grey = 8 if curses.COLORS >= 16 else curses.COLOR_WHITE
     pairs = {"cyan": curses.COLOR_CYAN, "green": curses.COLOR_GREEN, "yellow": curses.COLOR_YELLOW,
-             "red": curses.COLOR_RED, "blue": curses.COLOR_BLUE, "magenta": curses.COLOR_MAGENTA, "grey": grey}
+             "red": curses.COLOR_RED, "blue": curses.COLOR_BLUE, "grey": grey}
     cp = {}
     for i, (name, fg) in enumerate(pairs.items(), 1):
         try:
@@ -58,27 +58,32 @@ def theme(color):
         except curses.error:
             cp[name] = 0
     dim = cp["grey"] if curses.COLORS >= 16 else D
-    return {"title": B | R | cp["cyan"], "base": 0, "muted": dim, "accent": cp["cyan"], "active": B | cp["cyan"],
+    return {"title": B, "base": 0, "muted": dim, "accent": cp["cyan"], "active": B | cp["cyan"],
             "success": cp["green"], "warn": cp["yellow"], "error": B | cp["red"], "strong": B, "rule": dim,
-            "divider": B | cp["cyan"], "label": cp["magenta"], "think": dim, "section": B | cp["cyan"],
-            "key": B | cp["cyan"], "match": R | cp["yellow"], "current": B | curses.A_UNDERLINE, "border": cp["cyan"]}
+            "divider": B | cp["cyan"], "label": cp["cyan"], "think": dim, "section": B | cp["cyan"],
+            "key": B | cp["cyan"], "match": R | cp["yellow"], "current": B | curses.A_UNDERLINE, "border": dim}
 
 
 # ---------------------------------------------------------------- the run
 class Session:
     """The child process plus the shared run state (guarded by `lock`)."""
 
-    def __init__(self, cmd):
+    def __init__(self, cmd, poll=True):
         self.lock = threading.Lock()
         self.run = model.Run(t0=time.time())
         self.side = {"gpu": ("", True), "vram": ""}
         self.plan = model.PlanInfo()
         self._side_t = 0
+        self._stop_poll = threading.Event()
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
                                      start_new_session=True,
                                      env=dict(os.environ, PYTHONUNBUFFERED="1", NO_COLOR="1", PI_FEED_LIVE="1"))
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
+        self._poller = None
+        if poll:
+            self._poller = threading.Thread(target=self._poll_loop, daemon=True)
+            self._poller.start()
 
     def _read(self):
         for raw in self.proc.stdout:
@@ -89,8 +94,14 @@ class Session:
             model.on_exit(self.run, rc, time.time())
             self.run.lines.append(f"── pi-loop exited ({rc}) · press q to close ──")
 
+    def _poll_loop(self):
+        """Poll PLAN.* files, llama-swap and VRAM off the curses UI thread so scrolling/keys never stall."""
+        while not self._stop_poll.is_set():
+            self.refresh_side(force=True)
+            self._stop_poll.wait(1.0)
+
     def refresh_side(self, force=False):
-        """PLAN.* files, llama-swap and VRAM: at most once a second."""
+        """PLAN.* files, llama-swap and VRAM: at most once a second unless forced."""
         now = time.time()
         if not force and now - self._side_t < 1:
             return
@@ -104,12 +115,13 @@ class Session:
             return view.render(self.run, self.plan, self.side, ui, h, w, time.time())
 
     def stop(self):
-        """Stop pi-loop and its agents cleanly (SIGINT to the group, then kill after 20 s)."""
+        """Stop pi-loop and its agents cleanly (SIGINT to the group, then kill after 5 s)."""
+        self._stop_poll.set()
         if self.proc.poll() is not None:
             return
         try:
             os.killpg(self.proc.pid, signal.SIGINT)
-            self.proc.wait(20)
+            self.proc.wait(5)
         except Exception:
             try:
                 os.killpg(self.proc.pid, signal.SIGKILL)
@@ -145,10 +157,14 @@ def loop(scr, sess):
     except (curses.error, AttributeError):
         pass
     ui = view.UI()
+    last_sig = None
     while True:
-        sess.refresh_side()
         h, w = scr.getmaxyx()
-        blit(scr, sess.frame(ui, h, w), attrs)
+        cv = sess.frame(ui, h, w)
+        sig = (h, w, tuple(cv.ops))
+        if sig != last_sig:
+            blit(scr, cv, attrs)
+            last_sig = sig
         k = scr.getch()
         mouse = None
         if k == curses.KEY_MOUSE:
@@ -157,6 +173,7 @@ def loop(scr, sess):
             except curses.error:
                 continue
         if k == curses.KEY_RESIZE:
+            last_sig = None
             continue
         with sess.lock:
             status = sess.run.status
@@ -167,6 +184,7 @@ def loop(scr, sess):
 # ---------------------------------------------------------------- entry
 def parse(args):
     """-> (cmd, dump_size or None)"""
+    args = [a for a in args if a != "--tui"]
     dump = None
     if args[:1] in (["-h"], ["--help"]):
         print(USAGE)
@@ -181,13 +199,13 @@ def parse(args):
         if len(args) < 2:
             sys.exit("--cmd needs a command\n" + USAGE)
         return ["/bin/sh", "-c", args[1]], dump
-    return [os.path.join(HERE, "pi-loop")] + [a for a in args if a != "--tui"], dump
+    return [os.path.join(HERE, "pi-loop")] + args, dump
 
 
 def main(args):
     locale.setlocale(locale.LC_ALL, "")
     cmd, dump = parse(args)
-    sess = Session(cmd)
+    sess = Session(cmd, poll=not bool(dump))
     if dump:                                               # headless: wait for the end, print one frame
         sess.thread.join()
         sess.refresh_side(force=True)

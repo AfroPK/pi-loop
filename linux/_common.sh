@@ -1,7 +1,10 @@
 # Shared by the pi-* launchers (sourced, not run). Finds the prompts, makes sure llama-swap serves a model, runs pi.
 # Per-machine settings go in ~/.config/pi-local/env (sourced if present), e.g. on a laptop that uses another PC's models:
 #   PI_REMOTE_SWAP=1                                  # llama-swap runs elsewhere (tunnel on :8080); don't try to start it
-#   PI_EXTRA_TOOLS=firecrawl_search,firecrawl_scrape  # appended to the planner/reviewer tool lists
+#   PI_BIN=pi-bolt                                    # optional Pi binary (default: pi; pi-bolt cuts cold start from ~250ms to ~33ms)
+#   PI_BASH_GUARD_AUTO_ALLOW=auto                     # pass --bash-guard-auto-allow in headless -p runs (auto|1|0)
+#   PI_POST_SLICE_HOOK='node scripts/log-slice.mjs'   # optional shell command run after each slice's code review
+#   PI_EXTRA_TOOLS=web_search,web_fetch,look          # appended to the planner/reviewer tool lists
 #   PI_EXCLUDE_TOOLS='ssh-*,call_model,mcp__*'        # passed as --exclude-tools to every role ...
 #   PI_EXEC_EXCLUDE_TOOLS='ssh-*,call_model'          # ... except pi-exec, if this is set
 #   PI_PLAN_MODEL=strata/qwen3.8-flash-next-gyro-s     # Pi provider/id for pi-plan ...
@@ -17,6 +20,8 @@ if [ -n "${PI_PROMPTS:-}" ]; then PROMPTS="$PI_PROMPTS"
 elif [ -f "$_here/planner.md" ]; then PROMPTS="$_here"
 else PROMPTS="$_here/../prompts"; fi
 SWAP="${PI_SWAP_URL:-http://127.0.0.1:8080}"
+PI_BIN="${PI_BIN:-pi}"
+command -v "$PI_BIN" >/dev/null 2>&1 || PI_BIN=pi
 
 prompt_args() {  # prompt_args <role>.md -> sets P to --append-system-prompt for local-session, environment and the role
   local f; P=()
@@ -32,6 +37,16 @@ tools() {  # tools <comma list> -> the list plus PI_EXTRA_TOOLS
   if [ -n "${PI_EXTRA_TOOLS:-}" ]; then echo "$1,$PI_EXTRA_TOOLS"; else echo "$1"; fi
 }
 
+clean_rehearsal() {  # safely remove PLAN.rehearsal/ without following a Windows junction or symlinked node_modules
+  [ -d PLAN.rehearsal ] || return 0
+  if [ -L PLAN.rehearsal/node_modules ]; then
+    rm -f PLAN.rehearsal/node_modules
+  elif [ -d PLAN.rehearsal/node_modules ] && command -v cmd.exe >/dev/null 2>&1; then
+    cmd.exe //c rmdir "PLAN.rehearsal\\node_modules" >/dev/null 2>&1 || true
+  fi
+  rm -rf PLAN.rehearsal
+}
+
 ensure_server() {  # ensure_server <llama-swap model id>; "none" = a cloud model, nothing to load
   local id="$1" i why
   [ "$id" = none ] && return 0
@@ -39,8 +54,14 @@ ensure_server() {  # ensure_server <llama-swap model id>; "none" = a cloud model
     if [ -n "${PI_REMOTE_SWAP:-}" ]; then
       echo "[pi-local] Nothing answers on $SWAP. On the model PC: systemctl --user start llama-swap laptop-link"; return 1
     fi
-    if ss -ltn 2>/dev/null | grep -q '127.0.0.1:8080 \|\*:8080 \|0.0.0.0:8080 '; then
-      echo "[pi-local] Something other than llama-swap is listening on :8080 - stop it first."; return 1
+    if command -v ss >/dev/null 2>&1; then
+      if ss -ltn 2>/dev/null | grep -q '127.0.0.1:8080 \|\*:8080 \|0.0.0.0:8080 '; then
+        echo "[pi-local] Something other than llama-swap is listening on :8080 - stop it first."; return 1
+      fi
+    elif command -v netstat >/dev/null 2>&1; then
+      if netstat -an 2>/dev/null | grep -qE '[:.]8080[[:space:]].*LISTENING'; then
+        echo "[pi-local] Something other than llama-swap is listening on :8080 - stop it first."; return 1
+      fi
     fi
     echo "[pi-local] Starting llama-swap (systemctl --user start llama-swap)..."
     systemctl --user start llama-swap || return 1
@@ -62,15 +83,19 @@ run_pi() {  # run_pi <label> <timeout seconds, 0 = none> <pi args...>
   # the JSON event stream is shown as one line per action (pi-feed.py) and saved to PLAN.loop/<time>-<label>.jsonl.
   local label="$1" t="$2" a batch=; shift 2
   for a in "$@"; do case "$a" in -p|--print) batch=1 ;; esac; done
-  [ -n "$batch" ] || exec pi "$@"
+  [ -n "$batch" ] || exec "$PI_BIN" "$@"
+  local extra=()
+  if [ "${PI_BASH_GUARD_AUTO_ALLOW:-auto}" = 1 ] || { [ "${PI_BASH_GUARD_AUTO_ALLOW:-auto}" = auto ] && [ -d "$HOME/.pi/agent/extensions/bash-guard" ]; }; then
+    extra+=(--bash-guard-auto-allow)
+  fi
   if [ -n "${PI_FEED:-}" ]; then
     mkdir -p PLAN.loop
     local log="PLAN.loop/$(date +%m%d-%H%M%S)-$label.jsonl" rc
-    if [ "$t" -gt 0 ]; then timeout -k 15 "$t" pi --mode json "$@" < /dev/null; else pi --mode json "$@" < /dev/null; fi \
+    if [ "$t" -gt 0 ]; then timeout -k 15 "$t" "$PI_BIN" --mode json "${extra[@]}" "$@" < /dev/null; else "$PI_BIN" --mode json "${extra[@]}" "$@" < /dev/null; fi \
       | python3 "$_here/pi-feed.py" "$label" "$log"
     rc=${PIPESTATUS[0]}
   else
-    if [ "$t" -gt 0 ]; then timeout -k 15 "$t" pi "$@" < /dev/null; else pi "$@" < /dev/null; fi
+    if [ "$t" -gt 0 ]; then timeout -k 15 "$t" "$PI_BIN" "${extra[@]}" "$@" < /dev/null; else "$PI_BIN" "${extra[@]}" "$@" < /dev/null; fi
     rc=$?
   fi
   [ "$rc" = 124 ] && echo "[pi-local] $label stopped: time limit ${t}s reached"

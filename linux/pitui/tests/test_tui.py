@@ -117,9 +117,53 @@ class Model(unittest.TestCase):
 
     def test_think_modes(self):
         run = make_run()
-        n = {m: sum(1 for r in view.feed_rows(run, view.UI(think=m), 80) if "💭" in "".join(t for t, _ in r[0]))
+        n = {m: sum(1 for r in view.feed_rows(run, view.UI(think=m), 80) if any(role == "think" for _, role in r[0]))
              for m in range(3)}
         self.assertEqual((n[0], n[1], n[2]), (2, 1, 0))
+
+    def test_usage_and_active_tool_and_provider_strip(self):
+        run = make_run([
+            "══ slice 1: exec  (total 0m00s)",
+            "\x1emodel exec qwen36iq3/qwen4-35b-iq3xxs-local",
+            "\x1eusage exec 24100 22654 512",
+            "\x1elive exec tool:bash 0.0 0",
+        ], t=100.0)
+        self.assertEqual(model.model_name(run, "qwen4-35b-iq3xxs-local"), "qwen4-35b-iq3xxs-local")
+        self.assertEqual(run.ctx_tokens, 24100)
+        self.assertEqual(run.kv_pct, 94)
+        self.assertEqual(model.speed(run, 105.0), ("running bash…", "busy"))
+        top_stats = frame(run, h=30, w=120).lines()[1]
+        self.assertIn("24.1K/128K", top_stats)
+        self.assertIn("KV 94%", top_stats)
+        # New stage resets per-session context stats
+        model.on_line(run, "══ slice 1: code review  (total 1m00s)", 160.0)
+        self.assertEqual(run.ctx_tokens, 0)
+        self.assertEqual(run.kv_pct, -1)
+
+    def test_side_panel_keeps_all_sections_visible_with_many_boxes(self):
+        plan = model.PlanInfo(
+            title="Big Slice with 12 boxes",
+            boxes=[(i < 6, f"Step item number {i+1}") for i in range(12)],
+            plan_review="clean",
+            code_review="VERDICT: PASS",
+            queued=["Slice 2: Next feature", "Slice 3: Polish"],
+            finished=1,
+            exists=True,
+        )
+        txt = "\n".join(frame(make_run(), h=30, w=120, plan=plan).lines())
+        for sec in ("PLAN", "REVIEWS", "QUEUE", "STAGES"):
+            self.assertIn(sec, txt)
+        self.assertIn("done", txt)
+
+    def test_code_review_short_tag_and_new_glyphs(self):
+        run = make_run([
+            "══ slice 1: code review  (total 1m00s)",
+            "0:01 [code-review] ◉ look  index.html check layout",
+            "0:02 [code-review]   ✓ 2.1s  ok",
+        ])
+        txt = "\n".join(frame(run, h=24, w=100).lines())
+        self.assertIn("c-rev", txt)
+        self.assertNotIn("code-r…", txt)
 
 
 class Keys(unittest.TestCase):

@@ -3,16 +3,17 @@
 # Every agent runs non-interactively with a live one-line-per-action feed; full sessions go to PLAN.loop/*.jsonl.
 # Usage: pi-loop "task" | pi-loop TASK.md     start a new task (like pi-pe)
 #        pi-loop                              continue wherever the files say (resumes after a stop or Ctrl-C)
-# Options: --max-slices N (default 6)   --max-fix-rounds N (default 2)   --tui (full-screen view)   --tmux (feed + status side by side)
+# Options: --max-slices N (default 6)   --max-fix-rounds N (default 2)   --post-slice "CMD"   --tui (full-screen view)   --tmux (feed + status side by side)
 # Stops (and tells you why) when exec leaves open boxes or Blockers, a time limit hits the planner or executor,
 # or the same work keeps producing fix slices.
 set -u
 D="$(dirname "$(readlink -f "$0")")"
-MAX_SLICES=6; MAX_FIX=2; TMUX_MODE=; TASK=; ORIG=("$@")
+MAX_SLICES=6; MAX_FIX=2; TMUX_MODE=; TASK=; POST_SLICE="${PI_POST_SLICE_HOOK:-}"; ORIG=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --max-slices) MAX_SLICES=$2; shift 2 ;;
     --max-fix-rounds) MAX_FIX=$2; shift 2 ;;
+    --post-slice) POST_SLICE=$2; shift 2 ;;
     --tmux) TMUX_MODE=1; shift ;;
     --tui) exec "$D/pi-loop-tui" "${ORIG[@]}" ;;   # full-screen view (pi-loop-tui runs pi-loop with the other args)
     -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
@@ -59,7 +60,11 @@ case "${TASK,,}" in continue|resume|next|go|"keep going")
 esac
 if [ -n "$TASK" ]; then
   [ -f PLAN.md ] && mv -f PLAN.md PLAN.old.md
-  rm -rf PLAN.notes.md PLAN.files PLAN.rehearsal PLAN.base PLAN.review.md PLAN.review.files PLAN.loop
+  rm -rf PLAN.notes.md PLAN.slice.md PLAN.files PLAN.base PLAN.review.md PLAN.review.files PLAN.loop
+  if [ -d PLAN.rehearsal ]; then
+    [ -L PLAN.rehearsal/node_modules ] && rm -f PLAN.rehearsal/node_modules || { command -v cmd.exe >/dev/null 2>&1 && cmd.exe //c rmdir "PLAN.rehearsal\\node_modules" >/dev/null 2>&1 || true; }
+    rm -rf PLAN.rehearsal
+  fi
   [ -f PLAN.next.md ] && mv -f PLAN.next.md PLAN.next.old.md
   if [ -f "$TASK" ]; then cp -f "$TASK" PLAN.task.md; else printf '%s\n' "$TASK" > PLAN.task.md; fi
 fi
@@ -91,21 +96,34 @@ while :; do
     slice=$((slice + 1)); planned=$((planned + 1)); new_plan
     hdr "slice $slice: plan  ($what)"
     if [ ! -f PLAN.md ] && [ -n "$TASK" ] && [ $planned = 1 ]; then
+      rm -f PLAN.slice.md
       PLAN_ARGS=(-p "Plan the task described in PLAN.task.md (read it first). Plan only its first slice if it lists several.")
     else
+      # Save the popped slice before pi-plan deletes it from PLAN.next.md so pi-review checks against THIS slice, not all of PLAN.task.md.
+      awk '/^## Slice/{if(f) exit; f=1} f{print}' PLAN.next.md > PLAN.slice.md 2>/dev/null || rm -f PLAN.slice.md
       PLAN_ARGS=(-p)                                   # the next slice of PLAN.next.md
     fi
     "$D/pi-plan" "${PLAN_ARGS[@]}" || stop "planner failed or hit its time limit"
+    if [ -d PLAN.rehearsal ]; then
+      [ -L PLAN.rehearsal/node_modules ] && rm -f PLAN.rehearsal/node_modules || { command -v cmd.exe >/dev/null 2>&1 && cmd.exe //c rmdir "PLAN.rehearsal\\node_modules" >/dev/null 2>&1 || true; }
+      rm -rf PLAN.rehearsal
+    fi
     if [ "$(open_boxes)" = 0 ]; then   # one retry: a planner reply can run out of output tokens while still thinking
       hdr "slice $slice: plan again (the planner ended without a PLAN.md)"
       "$D/pi-plan" "${PLAN_ARGS[@]}" || true          # the same call again (a fresh session)
+      if [ -d PLAN.rehearsal ]; then
+        [ -L PLAN.rehearsal/node_modules ] && rm -f PLAN.rehearsal/node_modules || { command -v cmd.exe >/dev/null 2>&1 && cmd.exe //c rmdir "PLAN.rehearsal\\node_modules" >/dev/null 2>&1 || true; }
+        rm -rf PLAN.rehearsal
+      fi
       [ "$(open_boxes)" -gt 0 ] || stop "planner did not write a PLAN.md with steps (twice)"
     fi
   elif [ "$open" -gt 0 ] && ! reviewed; then
     # ---- plan review (once per plan; a failure or timeout is not fatal)
     [ $planned = 0 ] && slice=$((slice + 1)) && planned=1
     hdr "slice $slice: review plan"
-    "$D/pi-review" PLAN.task.md -p || echo "[pi-loop] plan review failed or timed out - executing the plan as written"
+    REVIEW_TASK=PLAN.task.md
+    [ -s PLAN.slice.md ] && REVIEW_TASK=PLAN.slice.md
+    "$D/pi-review" "$REVIEW_TASK" -p || echo "[pi-loop] plan review failed or timed out - executing the plan as written"
     touch PLAN.loop/plan-reviewed
   elif [ "$open" -gt 0 ]; then
     # ---- exec: a full run, then at most one short finish-up pass (often just a box it forgot to tick)
@@ -130,5 +148,9 @@ while :; do
     [ "$t" -gt 0 ] && hdr "slice $slice: code review (retry: the last one ended without a verdict)" || hdr "slice $slice: code review"
     "$D/pi-code-review" -p || echo "[pi-loop] code review failed or timed out"
     echo "[pi-loop] $(head -1 PLAN.review.md 2>/dev/null)"
+    if [ -n "$POST_SLICE" ] && code_reviewed; then
+      hdr "slice $slice: post-slice hook"
+      PI_SLICE="$slice" bash -c "$POST_SLICE" || echo "[pi-loop] post-slice hook exited $?"
+    fi
   fi
 done

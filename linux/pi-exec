@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EXECUTOR: Qwen4 35B-A3B, the planner's model (llama-swap id qwen4-35b-iq3xxs-local, 96K) at thinking medium, full tools.
+# EXECUTOR: Qwen4 35B-A3B, the planner's model (llama-swap id qwen4-35b-iq3xxs-local, 128K) at thinking high, full tools.
 # Follows PLAN.md step by step, ticks boxes only with proof, writes to ## Blockers when stuck.
 # Usage: pi-exec [pi args]   (in the folder where pi-plan wrote PLAN.md; -p: non-interactive, limit PI_EXEC_TIMEOUT 1800 s)
 # Same model as the planner, so no llama-swap model swap. Inkling 2 Mini on RedStrata is the alternative (docs/MODELS.md).
@@ -9,9 +9,13 @@ MODEL_ID=${PI_EXEC_SWAP_ID:-qwen4-35b-iq3xxs-local}; PI_MODEL=${PI_EXEC_MODEL:-q
 [ -f PLAN.md ] || { echo "No PLAN.md in $PWD - run pi-plan \"task\" here first."; exit 1; }
 # Snapshot the project once per plan so pi-code-review can diff what this plan changed (a rerun keeps the first one)
 if [ ! -d PLAN.base ]; then
-  mkdir PLAN.base && tar --exclude='./PLAN.*' --exclude=./.git --exclude=./node_modules --exclude=./logs -cf - . | (cd PLAN.base && tar xf -)
+  mkdir PLAN.base && tar \
+    --exclude='./PLAN.*' --exclude=./.git --exclude=./node_modules --exclude=./logs \
+    --exclude=./.codegraph --exclude=./dist --exclude=./build --exclude=./.vite \
+    --exclude=./target --exclude=./.venv --exclude=./coverage --exclude=./__pycache__ \
+    -cf - . | (cd PLAN.base && tar xf -)
 fi
 ensure_server "$MODEL_ID" || exit 1
 PI_EXCLUDE_TOOLS="${PI_EXEC_EXCLUDE_TOOLS-${PI_EXCLUDE_TOOLS:-}}"   # the executor may keep tools (e.g. MCP) the planner may not
 prompt_args executor.md || exit 1
-run_pi exec "${PI_EXEC_TIMEOUT:-1800}" --model "$PI_MODEL" --thinking "${PI_EXEC_THINKING:-medium}" --no-skills "${P[@]}" --name exec @PLAN.md "${PI_EXEC_MSG:-Execute PLAN.md now, step by step.}" "$@"
+run_pi exec "${PI_EXEC_TIMEOUT:-1800}" --model "$PI_MODEL" --thinking "${PI_EXEC_THINKING:-high}" --no-skills "${P[@]}" --name exec @PLAN.md "${PI_EXEC_MSG:-Execute PLAN.md now, step by step.}" "$@"

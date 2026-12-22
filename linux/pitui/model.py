@@ -1,9 +1,11 @@
 """Domain state for pi-loop-tui: what the run is doing, parsed from pi-loop's output and the PLAN.* files.
 No curses and no drawing in here; every function that needs the time takes `now`."""
+import atexit
 import glob
 import json
 import os
 import re
+import sys
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -14,6 +16,8 @@ MAX_LINES = 20000                                   # ring buffer for the feed
 
 # The four steps of a slice, in order, and which stage titles belong to each.
 PIPELINE = [("plan", "plan"), ("review", "review"), ("exec", "exec"), ("code review", "code review")]
+
+LOCAL_PROVIDERS = ("openrouter/", "qwen36iq3/", "inkling/", "qwen27/", "qwen4/", "strata/", "local/")
 
 
 def step_of(stage):
@@ -48,6 +52,9 @@ class Run:
     last_tps: str = ""
     live: tuple = None               # (kind, rate, tokens, when, label)
     agent_model: str = ""
+    ctx_tokens: int = 0              # latest prompt context tokens (input + cacheRead)
+    kv_pct: int = -1                 # latest KV cache hit % (-1 = unknown)
+    total_out: int = 0               # cumulative output tokens across the run
     done: str = ""                   # "DONE: ..." or "STOPPED: ..." headline from pi-loop
     exit_code: int = None
     first_output: float = None
@@ -66,7 +73,7 @@ class Run:
 
 def on_line(run, raw, now):
     """Feed one line of pi-loop output into the run state."""
-    s = raw.rstrip("\n")
+    s = raw.rstrip("\r\n")
     if run.first_output is None:
         run.first_output = now
     if s.startswith("\x1emodel "):                    # model the current agent calls (from pi-feed)
@@ -74,7 +81,19 @@ def on_line(run, raw, now):
         if len(p) >= 3:
             run.agent_model = p[2]
         return
-    if s.startswith("\x1elive "):                     # live rate from pi-feed, not shown in the feed
+    if s.startswith("\x1eusage "):                    # context + KV cache stats from pi-feed turn_end
+        p = s.split()
+        if len(p) >= 5:
+            try:
+                ctx, cache, out = int(p[2]), int(p[3]), int(p[4])
+                if ctx > 0:
+                    run.ctx_tokens = ctx
+                    run.kv_pct = round(100 * cache / ctx) if cache > 0 else 0
+                run.total_out += out
+            except ValueError:
+                pass
+        return
+    if s.startswith("\x1elive "):                     # live rate / active tool from pi-feed, not shown in the feed
         p = s.split()
         if len(p) >= 5:
             try:
@@ -93,6 +112,8 @@ def on_line(run, raw, now):
             run.stage = sm.group(2).split("  ")[0].split(" (")[0].strip()
             run.stages.append(Stage(run.slice, run.stage, now))
             run.agent_model = ""                      # set again by the next stage's first reply
+            run.ctx_tokens = 0                        # fresh session per stage
+            run.kv_pct = -1
         elif title.startswith(("DONE", "STOPPED")):
             run.stage = title.split(":")[0].lower()
             run.done = title
@@ -132,22 +153,60 @@ def speed(run, now):
     """(text, kind) for the live speed: kind is 'gen' | 'busy' | 'idle'."""
     lv = run.live
     if lv and now - lv[3] < 3 and (lv[0] == "gen" or lv[0].startswith("call:")):
-        extra = f" · writing {lv[0][5:]} call" if lv[0].startswith("call:") else ""
+        extra = f" · {lv[0][5:]}" if lv[0].startswith("call:") else ""
         return f"{lv[1]:.1f} tok/s · {lv[2]} tok{extra}", "gen"
     if lv and now - lv[3] < 600 and lv[0] == "prompt":
         return "reading prompt…", "busy"
-    if lv and now - lv[3] < 600 and lv[0] == "tool":
-        return "running a tool…", "busy"
+    if lv and now - lv[3] < 600 and (lv[0] == "tool" or lv[0].startswith("tool:")):
+        tool = lv[0][5:] if lv[0].startswith("tool:") else "tool"
+        return f"running {tool}…", "busy"
     return (f"last {run.last_tps} tok/s" if run.last_tps else "—"), "idle"
 
 
+def strip_provider(name):
+    for pre in LOCAL_PROVIDERS:
+        if name.startswith(pre):
+            return name[len(pre):]
+    return name
+
+
 def model_name(run, gpu):
-    am = run.agent_model
-    if am.startswith("openrouter/"):
-        am = am.split("/", 1)[1]
+    am = strip_provider(run.agent_model)
     if am and gpu and gpu not in am and not gpu.startswith(("no model", "llama-swap")):
         return f"{am} (gpu: {gpu})"
     return am or gpu
+
+
+def ctx_limit(name):
+    """Best-effort context window for known local models (0 if unknown)."""
+    s = (name or "").lower()
+    if not s:
+        return 0
+    if "64k" in s or "bonsai2.5-27b" in s:
+        return 65536
+    if "qwen4-35b" in s or "inkling2-mini" in s or "128k" in s:
+        return 131072
+    if "96k" in s:
+        return 98304
+    return 0
+
+
+def fmt_limit(n):
+    return f"{n // 1024}K" if n and n % 1024 == 0 else fmt_tok(n)
+
+
+def fmt_tok(n):
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}M"
+    if n >= 1000:
+        return f"{n / 1000:.1f}K"
+    return str(n)
+
+
+def stage_elapsed(run, now):
+    if run.stages and run.stages[-1].dur is None and run.status == "running":
+        return max(0.0, now - run.stages[-1].start)
+    return None
 
 
 def clock(sec):
@@ -214,8 +273,90 @@ def read_gpu(swap_url):
         return "llama-swap unreachable", False
 
 
+# Persistent Windows PDH GPU Dedicated VRAM reader (~0.01 ms per poll after one-time init, zero dependencies).
+class _WinVRAM:
+    def __init__(self):
+        self._ready = False
+        self._failed = False
+        self._pdh = None
+        self._q = None
+        self._counters = []
+        self._val_cls = None
+
+    def _init(self):
+        if self._ready or self._failed:
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            pdh = ctypes.windll.pdh
+            q = wintypes.HANDLE()
+            if pdh.PdhOpenQueryW(None, 0, ctypes.byref(q)) != 0:
+                self._failed = True
+                return
+            buf_len = wintypes.DWORD(0)
+            pdh.PdhExpandWildCardPathW(None, r"\GPU Adapter Memory(*)\Dedicated Usage", None, ctypes.byref(buf_len), 0)
+            if buf_len.value == 0:
+                pdh.PdhCloseQuery(q)
+                self._failed = True
+                return
+            buf = ctypes.create_unicode_buffer(buf_len.value)
+            pdh.PdhExpandWildCardPathW(None, r"\GPU Adapter Memory(*)\Dedicated Usage", buf, ctypes.byref(buf_len), 0)
+            counters = []
+            for p in buf[:buf_len.value].split("\0"):
+                if not p:
+                    continue
+                ch = wintypes.HANDLE()
+                if pdh.PdhAddEnglishCounterW(q, p, 0, ctypes.byref(ch)) == 0:
+                    counters.append(ch)
+            if not counters:
+                pdh.PdhCloseQuery(q)
+                self._failed = True
+                return
+
+            class _Val(ctypes.Structure):
+                _fields_ = [("CStatus", wintypes.DWORD), ("_pad", wintypes.DWORD), ("largeValue", ctypes.c_longlong)]
+
+            self._pdh, self._q, self._counters, self._val_cls = pdh, q, counters, _Val
+            self._ready = True
+            atexit.register(self.close)
+        except Exception:
+            self._failed = True
+
+    def close(self):
+        if self._ready and self._pdh and self._q:
+            try:
+                self._pdh.PdhCloseQuery(self._q)
+            except Exception:
+                pass
+            self._ready = False
+
+    def read(self):
+        self._init()
+        if not self._ready:
+            return ""
+        try:
+            import ctypes
+            if self._pdh.PdhCollectQueryData(self._q) != 0:
+                return ""
+            mx = 0
+            for ch in self._counters:
+                v = self._val_cls()
+                if self._pdh.PdhGetFormattedCounterValue(ch, 0x00000400, None, ctypes.byref(v)) == 0:
+                    if v.largeValue > mx:
+                        mx = v.largeValue
+            return f"{mx / 2**30:.1f} GB" if mx > 0 else ""
+        except Exception:
+            return ""
+
+
+_WIN_VRAM = _WinVRAM() if sys.platform == "win32" else None
+
+
 def read_vram():
-    """VRAM in use (GB) on Linux amdgpu; '' elsewhere."""
+    """VRAM in use (GB) on Windows (PDH) or Linux (amdgpu); '' elsewhere."""
+    if _WIN_VRAM is not None:
+        return _WIN_VRAM.read()
     v = glob.glob("/sys/class/drm/card*/device/mem_info_vram_used")
     try:
         return f"{int(open(v[0]).read()) / 2**30:.1f} GB" if v else ""

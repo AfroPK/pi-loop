@@ -4,34 +4,43 @@ A full-screen view of a pi-loop run: `pi-loop --tui "task"` (same arguments as p
 needs `pip install windows-curses`; on Linux and macOS it uses Python's built-in `curses`. No other packages.
 
 ```
- pi-loop   ● running   slice 2    ✓ plan  ›  ✓ review  ›  ● exec  ›  ○ code review          0:14:02
- model qwen4-35b-iq3xxs-local   speed 34.2 tok/s · 384 tok
-──────────────────────────────────────────────────────────────┬──────────────────────────────────
- ── slice 2 · exec ─────────────────────────────────── 9m51s │ PLAN
-  0:16 exec    💭 reasoning about tile snapping                │ Snap tiles to the board grid
-  0:17 exec    edit src/board.lua                              │ ██████████░░░░░░░░░░  3/6
-  0:17 exec      ✓ 12 lines changed                            │ ✓ grid constants
-  0:18 exec    bash love . --test                              │ ○ snap on release
-  0:18 exec      ✗ exit 1: board_spec.lua:42                   │
-                                                               │ REVIEWS
-                                                               │ ✓ plan review   no corrections
-──────────────────────────────────────────────────────────────┴──────────────────────────────────
- ? help   q quit   t thinking short   / search   s panel   ↑↓ scroll                      ● live
+ ◆ pi-loop  ● running   slice 2   ✓ plan › ✓ review › ● exec › ○ code review             stage 0m46s · 0:02:53
+ qwen4-35b-iq3xxs-local · 104.2 tok/s · 384 tok · VRAM 10.5 GB · CTX 24.1K/128K (18%) · KV 94%
+────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────
+ ── slice 2 · exec ────────────────────────────────────────────────── 2m05s │ PLAN  5/10 · 50%
+  0:12 exec  · Implementing Pick 2/3 stack reflection                       │ Slice 2: Action Cards & Pick Wars
+  0:13       + write  src/core/actions.ts                                   │ ██████████████░░░░░░░░░░░░░░
+  0:14       ▸ bash  npx vitest run                                         │ ○ Add War Spoils scoring trace
+  0:15         ✗ 0.9s  FAIL tests/actions.test.ts:42                        │ ○ Add CALL CHECK UP! x2 hook
+  0:18       ± edit  src/core/actions.ts                                    │   +3 more open · +5 done
+  0:19       ▸ bash  npx vitest run                                         │
+  0:20         ✓ 0.8s  PASS 31 FAIL 0                                       │ REVIEWS
+  0:21       ◉ look  index.html check card fan alignment                    │ ! plan   corrections added
+  0:23         ✓ 2.3s  Measured: ok (0 overflow)                            │ ✓ code   PASS
+  0:24       ⚡ 106.7 tok/s · 2,180 tok · 0.9s pp · 24.1K ctx · 94% kv      │
+                                                                            │ QUEUE  3 left · 1 done
+                                                                            │ 1. Talisman 5-slot Passive Engine
+                                                                            │ 2. Canvas Card Table + Springs
+                                                                            │
+                                                                            │ STAGES
+                                                                            │  2 plan             0m18s  ✓
+                                                                            │  2 review plan      0m09s  ✓
+                                                                            │  2 exec             0m46s  ●
+────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────
+ ? help   q quit   t think:short   / search   s panel   ↑↓ scroll                                       ● live
 ```
 
-- **Header**: run status, slice, the slice's four steps (✓ done, ● now, ○ to do), elapsed time.
-- **Stats**: the model the agent calls (and what llama-swap has loaded, if different), live tok/s or what the
-  model is doing (reading the prompt, running a tool), VRAM on Linux amdgpu, and the plan progress and blocker
-  when the side panel is hidden.
-- **Feed**: thinking 💭, replies │, tool calls, results ✓ / ✗, rates ⚡, one divider per stage.
-- **Side panel** (from `PLAN.md`, `PLAN.review.md`, `PLAN.next.md`, `PLAN.done-*.md`): plan title and checklist
-  with a progress bar, blocker, review verdicts, queued slices, stage times. Shown from 96 columns; `s` toggles it.
+- **Header**: run status, slice, the slice's four steps (`✓` done, `●` now, `○` to do), current stage elapsed time and total run elapsed time.
+- **Telemetry strip**: model name (local provider prefixes stripped), live tok/s or active tool (`running bash…`, `running look…`, `reading prompt…`), live Dedicated VRAM on both **Windows** (native Win32 PDH via `ctypes`, ~0.01 ms/poll) and **Linux** (`amdgpu` sysfs), live **context fill** (`CTX 24.1K/128K (18%)`, yellow ≥65%, red ≥85%), **KV cache hit %** (`KV 94%`), plus compact plan progress and blocker when the side panel is hidden.
+- **Feed**: uniform 1-cell BMP glyphs (`·` thinking, `│` reply, `▸` bash, `◇` read, `+` write, `±` edit, `»` grep, `◉` look, `↗` web, `◈` mcp/codegraph, `✓` / `✗` results, `⚡` turn speed + context + KV%), short stage tags (`plan`, `rev`, `exec`, `c-rev`) deduplicated across consecutive lines, and one divider per stage.
+- **Side panel** (from `PLAN.md`, `PLAN.review.md`, `PLAN.next.md`, `PLAN.done-*.md`): budgeted height so long checklists never push `REVIEWS`, `QUEUE`, and `STAGES` off-screen (shows open items first + summary of remaining items). Shown from 96 columns; `s` toggles it.
+- **Responsive & flicker-free**: side polling (`PLAN.*`, `llama-swap`, VRAM) runs on a background thread so scrolling/keys never stall on HTTP timeouts, and frames only redraw when changed.
 
 ## Keys
 
 | Key | Does |
 |---|---|
-| ↑ ↓ / k j | scroll one line (scrolling up pauses the feed; it shows how many new lines arrived) |
+| ↑ ↓ / k j | scroll one line (scrolling up pauses the feed; shows how many new lines arrived) |
 | PgUp PgDn / space | one page |
 | Home g | oldest line |
 | End G f | newest line, follow live output again |
@@ -49,10 +58,8 @@ Ctrl-C stops the loop without asking. Either way the terminal is restored and th
 ## Terminal
 
 - Minimum 60×16; smaller windows show a message instead of a broken layout.
-- Colour only when the terminal supports it. `NO_COLOR=1` or `TERM=dumb` gives bold/dim/reverse only. Every state
-  also has a symbol or word, so nothing depends on colour.
-- Widths are measured in terminal cells (CJK, emoji, skin tones and ZWJ sequences count as 2). Some Windows console
-  fonts draw 💭 as a box; Windows Terminal draws it properly.
+- Clean 3-tone palette only when the terminal supports colour. `NO_COLOR=1` or `TERM=dumb` gives bold/dim/reverse only. Every state also has a symbol or word, so nothing depends on colour.
+- All feed glyphs are 1-cell BMP characters so alignment stays exact on Windows PDCurses, Windows Terminal, and Linux/macOS terminals (CJK/emoji width math is still handled by `pitui/text.py`).
 
 ## Code and tests
 
@@ -60,17 +67,17 @@ Ctrl-C stops the loop without asking. Either way the terminal is restored and th
 
 | File | What |
 |---|---|
-| `model.py` | run state parsed from pi-loop's output (stages, live rate, model) and the PLAN.* files; no curses |
+| `model.py` | run state parsed from pi-loop's output (stages, live rate/tool, CTX/KV%, model), PLAN.* files, and Windows PDH / Linux sysfs VRAM; no curses |
 | `text.py` | display-width helpers: `width`, `clip`, `pad`, `wrap` |
 | `view.py` | `render(...)` → a canvas of text with roles; a pure function, so every frame can be checked as text |
 | `keys.py` | key → change of view state |
-| `app.py` | the child process and reader thread, theme (role → curses attribute), main loop |
+| `app.py` | child process, reader thread, background side poller, theme (role → curses attribute), dirty-checked draw loop |
 
 ```
 cd linux
-python3 -m unittest discover -s pitui/tests                       # headless tests
+python3 -m unittest discover -s pitui/tests                       # headless tests (23 tests)
 python3 pi-loop-tui --dump 120x36 --cmd "cat some-feed.txt"       # print one frame, no terminal needed
-python3 pi-loop-tui --cmd "bash my-fake-feed.sh"                   # live, with any command's output
+python3 pi-loop-tui --cmd "bash my-fake-feed.sh"                  # live, with any command's output
 ```
 
-On Windows, run the last two through `python windows\pi-loop-tui-win.py ...` (it starts `--cmd` with Git Bash).
+On Windows, you can also run `pi-loop --tui --dump 120x36 --cmd "..."` directly through `pi-loop.cmd`.

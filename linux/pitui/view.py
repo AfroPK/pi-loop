@@ -14,7 +14,14 @@ MIN_W, MIN_H = 60, 16
 SIDE_MIN_W = 96            # below this the side panel collapses into the stats row
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 THINK = ["full", "short", "off"]
-LABEL_W = 7                # width of the agent label column in the feed
+LABEL_W = 5                # width of the short stage tag column in the feed
+
+SHORT_LABELS = {"code-review": "c-rev", "review": "rev", "plan": "plan", "exec": "exec"}
+TOOL_GLYPHS = ("▸", "◇", "+", "±", "»", "≡", "◉", "↗", "◈", "•", "💻", "📖", "📝", "✏", "🔍", "🔎", "📂", "🌐", "🕸", "🔧")
+
+
+def short_label(label):
+    return SHORT_LABELS.get(label, label)
 
 
 @dataclass
@@ -100,39 +107,62 @@ def header(run, ui, now, w):
     status = run.status
     mark = {"running": ("● running", "accent"), "done": ("✓ done", "success"),
             "stopped": ("■ stopped", "warn"), "failed": ("✗ failed", "error")}[status]
-    left = [(" pi-loop ", "title"), ("  ", "base"), mark]
+    left = [(" ◆ ", "accent"), ("pi-loop", "title"), ("  ", "base"), mark]
     if run.slice != "-":
         left += [("   slice ", "muted"), (run.slice, "strong")]
     steps = []
     for i, (name, st) in enumerate(model.step_states(run)):
         if i:
-            steps.append(("  ›  ", "muted"))
+            steps.append((" › ", "muted"))
         sym = {"done": "✓ ", "active": "● ", "todo": "○ "}[st]
-        role = {"done": "success", "active": "accent", "todo": "muted"}[st]
-        steps.append((sym + name, role if st != "active" else "active"))
-    right = [(model.clock(now - run.t0) + " ", "muted")]
-    row = left
-    if run.slice != "-" and seg_width(left) + seg_width(steps) + seg_width(right) + 6 <= w:
-        row = left + [("    ", "base")] + steps
-    elif run.slice != "-" and status == "running":
+        role = {"done": "success", "active": "active", "todo": "muted"}[st]
+        steps.append((sym + name, role))
+
+    tot = model.clock(now - run.t0)
+    st_el = model.stage_elapsed(run, now)
+    right_full = [("stage ", "muted"), (model.short_dur(st_el), "base"), (" · ", "muted"), (tot + " ", "muted")] if st_el is not None else [(tot + " ", "muted")]
+    right_short = [(tot + " ", "muted")]
+
+    if run.slice != "-" and seg_width(left) + seg_width(steps) + seg_width(right_full) + 6 <= w:
+        return left + [("   ", "base")] + steps, right_full
+    if run.slice != "-" and seg_width(left) + seg_width(steps) + seg_width(right_short) + 5 <= w:
+        return left + [("   ", "base")] + steps, right_short
+    if run.slice != "-" and status == "running":
         row = left + [("   ", "base"), ("● " + run.stage, "active")]
-    return row, right
+        return row, (right_full if seg_width(row) + seg_width(right_full) + 3 <= w else right_short)
+    return left, right_short
 
 
 def stats(run, plan, side, now, show_plan):
     gpu, ok = side.get("gpu", ("", True))
     sp, kind = model.speed(run, now)
-    out = [(" model ", "muted"), (model.model_name(run, gpu) or "—", "base")]
-    out += [("   speed ", "muted"), (sp, {"gen": "strong", "busy": "warn", "idle": "muted"}[kind])]
+    mname = model.model_name(run, gpu) or "—"
+    out = [(" ", "base")]
+    if ok:
+        out.append((mname, "strong"))
+    else:
+        out.append(("⚠ " + gpu, "warn"))
+    out += [(" · ", "rule"), (sp, {"gen": "active", "busy": "warn", "idle": "muted"}[kind])]
     if side.get("vram"):
-        out += [("   vram ", "muted"), (side["vram"], "base")]
-    if not ok:
-        out += [("   ⚠ " + gpu, "warn")]
+        out += [(" · ", "rule"), ("VRAM ", "muted"), (side["vram"], "base")]
+    if run.ctx_tokens > 0:
+        lim = model.ctx_limit(mname)
+        if lim:
+            pct = min(999, round(100 * run.ctx_tokens / lim))
+            ctx_role = "error" if pct >= 85 else "warn" if pct >= 65 else "base"
+            ctx_txt = f"{model.fmt_tok(run.ctx_tokens)}/{model.fmt_limit(lim)} ({pct}%)"
+        else:
+            ctx_role = "base"
+            ctx_txt = model.fmt_tok(run.ctx_tokens)
+        out += [(" · ", "rule"), ("CTX ", "muted"), (ctx_txt, ctx_role)]
+        if run.kv_pct >= 0:
+            kv_role = "success" if run.kv_pct >= 70 else "muted"
+            out += [(" · ", "rule"), ("KV ", "muted"), (f"{run.kv_pct}%", kv_role)]
     if show_plan and plan.boxes:
         done = sum(1 for d, _ in plan.boxes if d)
-        out += [("   plan ", "muted"), (f"{done}/{len(plan.boxes)}", "strong")]
+        out += [(" · ", "rule"), ("plan ", "muted"), (f"{done}/{len(plan.boxes)}", "strong")]
     if show_plan and plan.blocker:
-        out += [("   ⚠ blocker", "error")]
+        out += [(" · ", "rule"), ("⚠ blocker", "error")]
     return out
 
 
@@ -150,15 +180,17 @@ def classify(raw):
     cs = c.lstrip()
     if cs.startswith("💭"):
         return t, label, "think", cs[1:].lstrip()
+    if cs.startswith("· "):
+        return t, label, "think", cs[2:].lstrip()
     if cs.startswith("│"):
         return t, label, "reply", cs[1:].lstrip()
-    if cs.startswith("✅"):
+    if cs.startswith("✅") or cs.startswith("✓ "):
         return t, label, "ok", cs[1:].strip()
-    if cs.startswith("❌"):
+    if cs.startswith("❌") or cs.startswith("✗ "):
         return t, label, "fail", cs[1:].strip()
     if cs.startswith("⚡"):
         return t, label, "rate", cs[1:].strip()
-    if cs.startswith(("✍", "done in")):
+    if cs.startswith(("✍", "… ", "done in")):
         return t, label, "note", cs
     if cs.startswith(("aborted", "(feed:")):
         return t, label, "warn", cs
@@ -188,32 +220,52 @@ def header_row(text, w):
 
 def feed_rows(run, ui, w):
     """All feed lines as display rows [(segments, line_index, is_match)], honouring the thinking mode and search.
-    Wrapping is cached per (line, width, match), so a frame only lays out lines it has not seen before."""
+    Wrapping is cached per (line, width, match, show_lbl), so a frame only lays out lines it has not seen before."""
     mode = THINK[ui.think]
-    rows, last_think = [], None
+    rows, last_think, last_label = [], None, None
     q = ui.query.lower()
     for idx, raw in enumerate(run.lines[-4000:]):
-        kind = classify(raw)[2]
+        _, label, kind, _ = classify(raw)
         if kind == "think":
             if mode == "off":
                 continue
-            label = classify(raw)[1]
             if mode == "short":
                 if last_think == label:
                     continue
                 last_think = label
         else:
             last_think = None
+        if kind == "header":
+            last_label = None
+        show_lbl = bool(label) and label != last_label
+        if label:
+            last_label = label
         hit = bool(q) and q in raw.lower()
         if kind == "header" and rows:
             rows.append(([(" ", "base")], idx, False))
-        for segs in line_rows(raw, w, hit):
+        for segs in line_rows(raw, w, hit, show_lbl):
             rows.append((segs, idx, hit))
     return rows
 
 
+def _tool_segs(content):
+    """Split '▸ bash  npm test' into styled [(glyph, 'accent'), (name, 'strong'), (args, 'base')]."""
+    for g in TOOL_GLYPHS:
+        if content.startswith(g):
+            rest = content[len(g):].lstrip()
+            parts = rest.split(None, 1)
+            if parts:
+                name = parts[0]
+                args = ("  " + parts[1]) if len(parts) > 1 else ""
+                return g + " ", name, args
+    parts = content.split(None, 1)
+    if len(parts) == 2:
+        return "", parts[0], "  " + parts[1]
+    return "", content, ""
+
+
 @lru_cache(maxsize=30000)
-def line_rows(raw, w, hit):
+def line_rows(raw, w, hit, show_lbl=True):
     """One feed line laid out as display rows (a tuple of segment lists)."""
     t, label, kind, content = classify(raw)
     gutter = ("▌", "match") if hit else (" ", "base")
@@ -221,12 +273,31 @@ def line_rows(raw, w, hit):
         return ([gutter] + header_row(content, w - 1),)
     if kind == "loop":
         return tuple([gutter, (part, "muted")] for part in (wrap(content, w - 2, 2) or [""]))
-    prefix = [gutter, (f"{t:>5} ", "muted"), (pad(label, LABEL_W) + " ", "label")]
+    lbl_text = pad(short_label(label), LABEL_W) + " " if show_lbl else " " * (LABEL_W + 1)
+    prefix = [gutter, (f"{t:>5} ", "muted"), (lbl_text, "label")]
     pw = seg_width(prefix)
-    sym, role = {"think": ("💭 ", "think"), "reply": ("│ ", "base"), "ok": ("  ✓ ", "muted"),
-                 "fail": ("  ✗ ", "muted"), "rate": ("⚡ ", "muted"), "note": ("", "muted"),
+
+    if kind == "tool":
+        glyph, tname, targs = _tool_segs(content)
+        lead_w = width(glyph) + width(tname) + (2 if targs else 0)
+        avail_first = max(8, w - pw - lead_w)
+        avail_cont = max(8, w - pw - width(glyph))
+        arg_str = targs.lstrip()
+        if not arg_str:
+            return (prefix + ([(glyph, "accent")] if glyph else []) + [(tname, "strong")],)
+        first_line = clip(arg_str, avail_first, ellipsis=False)
+        if width(arg_str) <= avail_first:
+            return (prefix + ([(glyph, "accent")] if glyph else []) + [(tname, "strong"), ("  " + arg_str, "base")],)
+        wrapped = wrap(arg_str, avail_cont)
+        out = [prefix + ([(glyph, "accent")] if glyph else []) + [(tname, "strong"), ("  " + clip(wrapped[0], avail_first), "base")]]
+        for part in wrapped[1:]:
+            out.append([gutter, (" " * (pw - 1 + width(glyph)), "base"), (part, "base")])
+        return tuple(out)
+
+    sym, role = {"think": ("· ", "think"), "reply": ("│ ", "base"), "ok": ("  ✓ ", "muted"),
+                 "fail": ("  ✗ ", "error"), "rate": ("⚡ ", "muted"), "note": ("", "muted"),
                  "warn": ("⚠ ", "warn")}.get(kind, ("", "base"))
-    sym_role = {"ok": "success", "fail": "error", "reply": "accent", "think": "think", "rate": "muted",
+    sym_role = {"ok": "success", "fail": "error", "reply": "accent", "think": "think", "rate": "warn",
                 "warn": "warn"}.get(kind, "base")
     avail = max(8, w - pw - width(sym))
     out = []
@@ -238,8 +309,8 @@ def line_rows(raw, w, hit):
     return tuple(out)
 
 
-def side_rows(run, plan, now, w):
-    """Side panel as rows of segments."""
+def side_rows(run, plan, now, w, max_h=40):
+    """Side panel as rows of segments. Smartly budgets checklist space so REVIEWS, QUEUE & STAGES stay visible."""
     out = []
 
     def head(text, extra=None):
@@ -247,39 +318,71 @@ def side_rows(run, plan, now, w):
             out.append([])
         out.append([(text, "section")] + ([("  " + extra, "muted")] if extra else []))
 
-    head("PLAN")
+    # Reserve space for the bottom sections so long PLAN checklists never push them off-screen.
+    reviews_h = 4
+    queue_items = min(4, len(plan.queued)) if plan.queued else 1
+    queue_h = 2 + queue_items + (1 if len(plan.queued) > 4 else 0)
+    stages_n = min(6, len(run.stages)) if run.stages else 0
+    stages_h = (2 + stages_n) if stages_n else 0
+    plan_budget = max(5, max_h - reviews_h - queue_h - stages_h)
+
     if not plan.exists:
-        out.append([("No PLAN.md yet: the planner", "muted")])
-        out.append([("writes it in the first stage.", "muted")])
+        head("PLAN")
+        out.append([("No PLAN.md yet — planner", "muted")])
+        out.append([("writes it in stage 1.", "muted")])
     else:
+        done = sum(1 for d, _ in plan.boxes if d)
+        n = len(plan.boxes)
+        if n:
+            pct = round(100 * done / n)
+            pct_txt = f"  {done}/{n} ({pct}%)"
+            head("PLAN", f"{done}/{n} · {pct}%")
+        else:
+            head("PLAN")
         for part in wrap(plan.title or "(untitled)", w, 0)[:2]:
             out.append([(part, "strong")])
-        if plan.boxes:
-            done = sum(1 for d, _ in plan.boxes if d)
-            n = len(plan.boxes)
-            label = f"  {done}/{n}"
-            bar_w = max(6, min(24, w - width(label)))
-            fillc = round(bar_w * done / n) if n else 0
-            out.append([("█" * fillc, "success" if done == n else "accent"), ("░" * (bar_w - fillc), "rule"),
-                        (label, "strong")])
-            for d, txt in plan.boxes:
-                parts = wrap(txt, w - 2, 2)[:2]
-                for i, part in enumerate(parts):
-                    if i == 0:
-                        out.append([("✓ " if d else "○ ", "success" if d else "muted"), (part, "muted" if d else "base")])
-                    else:
-                        out.append([(part, "muted" if d else "base")])
+        if n:
+            bar_w = max(8, min(w, 28))
+            fillc = round(bar_w * done / n)
+            out.append([("█" * fillc, "success" if done == n else "accent"),
+                        ("░" * (bar_w - fillc), "rule")])
+            box_rows_avail = max(2, plan_budget - len(out) - (3 if plan.blocker else 0))
+            open_boxes = [(False, t) for d, t in plan.boxes if not d]
+            done_boxes = [(True, t) for d, t in plan.boxes if d]
+            shown = []
+            # Show open boxes first (highest signal), then recent done box(es) if room allows.
+            if len(open_boxes) + len(done_boxes) <= box_rows_avail:
+                shown = plan.boxes
+                hidden_open = hidden_done = 0
+            else:
+                cap = max(1, box_rows_avail - 1)   # reserve 1 row for "+N more" summary
+                take_open = open_boxes[:cap]
+                rem = cap - len(take_open)
+                take_done = done_boxes[-rem:] if rem > 0 else []
+                shown = take_open + take_done
+                hidden_open = len(open_boxes) - len(take_open)
+                hidden_done = len(done_boxes) - len(take_done)
+            for d, txt in shown:
+                out.append([("✓ " if d else "○ ", "success" if d else "accent"),
+                            (clip(txt, w - 2), "muted" if d else "base")])
+            if hidden_open or hidden_done:
+                bits = []
+                if hidden_open:
+                    bits.append(f"+{hidden_open} more open")
+                if hidden_done:
+                    bits.append(f"+{hidden_done} done")
+                out.append([("  " + " · ".join(bits), "muted")])
         else:
             out.append([("no checklist boxes yet", "muted")])
         if plan.blocker:
             out.append([])
-            for i, part in enumerate(wrap("⚠ BLOCKER  " + plan.blocker, w, 2)[:3]):
+            for part in wrap("⚠ BLOCKER  " + plan.blocker, w, 2)[:2]:
                 out.append([(part, "error")])
 
     head("REVIEWS")
-    pr = {"corrections": [("! ", "warn"), ("plan review   corrections added", "base")],
-          "clean": [("✓ ", "success"), ("plan review   no corrections", "base")]}.get(
-        plan.plan_review, [("○ ", "muted"), ("plan review   not yet", "muted")])
+    pr = {"corrections": [("! ", "warn"), ("plan   ", "muted"), ("corrections added", "base")],
+          "clean": [("✓ ", "success"), ("plan   ", "muted"), ("clean", "base")]}.get(
+        plan.plan_review, [("○ ", "muted"), ("plan   ", "muted"), ("pending", "muted")])
     out.append(pr)
     cr = plan.code_review
     if cr:
@@ -287,24 +390,26 @@ def side_rows(run, plan, now, w):
         bad = "FAIL" in cr
         mark = ("✓ ", "success") if good else ("✗ ", "error") if bad else ("· ", "muted")
         text = cr.replace("VERDICT:", "").strip()
-        out.append([mark, ("code review   ", "base"), (text, "error" if bad else "base")])
+        out.append([mark, ("code   ", "muted"), (clip(text, w - 9), "error" if bad else "base")])
     else:
-        out.append([("○ ", "muted"), ("code review   not yet", "muted")])
+        out.append([("○ ", "muted"), ("code   ", "muted"), ("pending", "muted")])
 
-    head("QUEUE", f"{len(plan.queued)} slice{'s' if len(plan.queued) != 1 else ''}" +
-         (f" · {plan.finished} finished" if plan.finished else ""))
+    q_extra = f"{len(plan.queued)} left" + (f" · {plan.finished} done" if plan.finished else "")
+    head("QUEUE", q_extra)
     if plan.queued:
-        for q in plan.queued[:6]:
-            out.append([("· ", "muted"), (clip(q, w - 2), "base")])
-        if len(plan.queued) > 6:
-            out.append([(f"  … {len(plan.queued) - 6} more", "muted")])
+        for i, q in enumerate(plan.queued[:4], 1):
+            clean_q = re.sub(r"^(?:Slice\s*)?\d*[:.\s-]+", "", q, flags=re.I).strip() or q
+            out.append([(f"{i}. ", "muted"), (clip(clean_q, w - 3), "base")])
+        if len(plan.queued) > 4:
+            out.append([(f"   +{len(plan.queued) - 4} more slices", "muted")])
     else:
-        out.append([("nothing queued after this slice", "muted")])
+        out.append([("none queued after this slice", "muted")])
 
     if run.stages:
         head("STAGES")
         name_w = max(8, min(16, w - 12))
-        for st in run.stages[-8:]:
+        room_left = max(2, max_h - len(out))
+        for st in run.stages[-min(6, room_left):]:
             d = (now - st.start) if st.dur is None else st.dur
             live = st.dur is None and run.status == "running"
             out.append([(f"{st.slice:>2} ", "muted"), (pad(st.name, name_w), "active" if live else "base"),
@@ -315,7 +420,7 @@ def side_rows(run, plan, now, w):
 def footer(ui, run, w):
     if ui.searching:
         return [(" / ", "key"), (ui.draft + "▏", "strong"), ("   Enter search · Esc cancel", "muted")], []
-    hints = [("?", "help"), ("q", "close" if run.status != "running" else "quit"), ("t", "thinking " + THINK[ui.think]),
+    hints = [("?", "help"), ("q", "close" if run.status != "running" else "quit"), ("t", "think:" + THINK[ui.think]),
              ("/", "search"), ("s", "panel"), ("↑↓", "scroll")]
     if ui.query:
         hints.insert(4, ("n/N", "next/prev"))
@@ -327,7 +432,7 @@ def footer(ui, run, w):
     if ui.follow:
         right += [("● live ", "success")]
     else:
-        right += [("⏸ paused", "warn"), (f" · {ui.unseen} new" if ui.unseen else "", "warn"), (" · End resumes ", "muted")]
+        right += [("⏸ paused", "warn"), (f" · {ui.unseen} new" if ui.unseen else "", "warn"), (" · End ", "muted")]
     left, used = [(" ", "base")], 1 + seg_width(right)
     for k, desc in hints:
         piece = [(k, "key"), (" " + desc + "   ", "muted")]
@@ -375,7 +480,7 @@ def render(run, plan, side, ui, h, w, now):
 
     ui.last_side_auto = w >= SIDE_MIN_W
     show_side = ui.last_side_auto if ui.side is None else ui.side
-    sw = min(max(34, w // 3), 56) if show_side else 0
+    sw = min(max(34, w // 3), 52) if show_side else 0
     fw = w - sw - (3 if show_side else 1)
 
     # header + stats
@@ -433,11 +538,11 @@ def render(run, plan, side, ui, h, w, now):
     if show_side:
         for y in range(top, bottom):
             cv.put(y, div, "│", "rule")
-        srows = side_rows(run, plan, now, sw - 1)
+        srows = side_rows(run, plan, now, sw - 1, max_h=view_h)
         for i, segs in enumerate(srows[: view_h]):
             cv.segs(top + i, div + 2, segs, sw - 1)
         if len(srows) > view_h:
-            cv.put(bottom - 1, div + 2, pad(f"… {len(srows) - view_h + 1} more rows (s hides panel)", sw - 1), "muted")
+            cv.put(bottom - 1, div + 2, pad(f"… {len(srows) - view_h + 1} more (s hides panel)", sw - 1), "muted")
     cv.put(bottom, 0, "─" * w, "rule")
     if show_side:
         cv.put(bottom, div, "┴", "rule")

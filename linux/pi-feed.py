@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """pi-feed.py LABEL [LOG]: turn `pi --mode json` events on stdin into a readable live feed:
-the agent's thinking (dim, 💭) and replies (│) as they stream, plus one line per tool call and its result.
+the agent's thinking (dim, ·) and replies (│) as they stream, plus one line per tool call and its result.
 PI_FEED_THINKING=full (default) | short (first line of each thought) | off. Raw events go to LOG if given."""
 import json, os, shutil, sys, textwrap, time
 
 label = sys.argv[1] if len(sys.argv) > 1 else "pi"
-log = open(sys.argv[2], "w") if len(sys.argv) > 2 else None
+log = open(sys.argv[2], "w", encoding="utf-8") if len(sys.argv) > 2 else None
 tty = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 C = {"dim": "\033[2m", "red": "\033[31m", "grn": "\033[32m", "ylw": "\033[33m", "cyn": "\033[36m", "off": "\033[0m"}
 def c(k, s): return f"{C[k]}{s}{C['off']}" if tty else s
@@ -32,7 +32,7 @@ def emit(kind, line):
         if MODE == "short":
             if shown_short: return
             shown_short = True
-        for w in textwrap.wrap(line, WIDTH) or [""]: say(c("dim", "💭 " + w))
+        for w in textwrap.wrap(line, WIDTH) or [""]: say(c("dim", "· " + w))
     else:
         for w in textwrap.wrap(line, WIDTH) or [""]: say("│ " + w)
 
@@ -51,11 +51,20 @@ def one_line(s, n=90):
     s = " ".join(str(s).split())
     return s if len(s) <= n else s[: n - 1] + "…"
 
-ICON = {"bash": "💻", "read": "📖", "write": "📝", "edit": "✏️ ", "grep": "🔍", "find": "🔎", "ls": "📂",
-        "firecrawl_search": "🌐", "firecrawl_scrape": "🕸️ "}
-def icon(tool): return ICON.get(tool, "🔧")
+def fmt_k(n):
+    return f"{n / 1000:.1f}K" if n >= 1000 else str(n)
 
-CWD = os.getcwd().rstrip("/")
+# Uniform 1-cell BMP glyphs (zero Windows PDCurses emoji misalignment or tofu boxes).
+ICON = {
+    "bash": "▸", "read": "◇", "write": "+", "edit": "±",
+    "grep": "»", "find": "◇", "ls": "≡",
+    "look": "◉", "web_search": "↗", "web_fetch": "↗",
+    "firecrawl_search": "↗", "firecrawl_scrape": "↗",
+    "mcp": "◈", "codegraph_explore": "◈",
+}
+def icon(tool): return ICON.get(tool, "•")
+
+CWD = os.getcwd().replace("\\", "/").rstrip("/")
 def rel(x):
     """Show project paths relative to the project folder, and drop a leading 'cd <project> &&'."""
     x = str(x)
@@ -68,6 +77,18 @@ def describe(tool, args):
     if tool == "bash": return one_line(a.get("command", ""), 80)
     if tool in ("read", "write", "edit"): return a.get("path") or a.get("file_path") or ""
     if tool in ("grep", "find", "ls"): return one_line(" ".join(str(v) for v in a.values()), 80)
+    if tool in ("web_search", "firecrawl_search"): return one_line(a.get("query") or a.get("q") or "", 80)
+    if tool in ("web_fetch", "firecrawl_scrape"): return one_line(a.get("url") or "", 80)
+    if tool == "look":
+        target = a.get("page") or a.get("image") or a.get("url") or a.get("path") or ""
+        prompt = a.get("prompt") or ""
+        return one_line(f"{target}  {prompt}".strip(), 80)
+    if tool == "mcp":
+        name = a.get("tool") or a.get("search") or a.get("describe") or a.get("server") or ""
+        rest = a.get("args") or ""
+        return one_line(f"{name} {rest}".strip(), 80)
+    if tool == "codegraph_explore":
+        return one_line(a.get("query") or a.get("symbol") or json.dumps(a), 80)
     return one_line(json.dumps(a), 80)
 
 thinking = out_tokens = tools = 0
@@ -113,7 +134,7 @@ for line in sys.stdin:
                 ratio = out_tokens / all_pieces if all_pieces and out_tokens else 1.12
                 n_so_far = int((pieces - composing[2]) * ratio)
                 flush("thinking"); flush("text")
-                say(c("dim", f"✍️  {'still writing the' if composing[3] else 'writing a'} {composing[0]} call… ({n_so_far} tok{' so far' if not composing[3] else ''})"))
+                say(c("dim", f"… {'still writing' if composing[3] else 'writing'} {composing[0]} call ({n_so_far} tok{' so far' if not composing[3] else ''})"))
                 composing[3] = time.time()
             if str(et2).endswith("_delta"):
                 pieces += 1
@@ -128,10 +149,10 @@ for line in sys.stdin:
             elif et == "text_delta": feed("text", ev.get("delta", ""))
             elif et == "text_end": flush("text")
         elif t == "tool_execution_start":
-            if LIVE: live("tool")
+            tn = e.get("toolName") or "tool"
+            if LIVE: live("tool:" + str(tn))
             flush("thinking"); flush("text")
             tools += 1; starts[e.get("toolCallId")] = time.time()
-            tn = e.get('toolName')
             say(f"{icon(tn)} {tn}  {describe(tn, e.get('args'))}")
         elif t == "tool_execution_end":
             dur = time.time() - starts.pop(e.get("toolCallId"), time.time())
@@ -141,18 +162,34 @@ for line in sys.stdin:
             bad = e.get("isError") or (sc.get("exit_code") not in (None, 0))
             out = "".join(x.get("text", "") for x in (res.get("content") or []) if isinstance(x, dict)) if isinstance(res, dict) else str(res)
             tail = one_line(out.strip().splitlines()[-1] if out.strip() else "", 70)
-            mark = "❌" if bad else "✅"
-            if bad or e.get("toolName") == "bash": say(f"  {mark} {dur:4.1f}s  {c('dim', tail)}")
+            mark = "✗" if bad else "✓"
+            if bad or e.get("toolName") in ("bash", "look"):
+                say(f"  {mark} {dur:4.1f}s  {c('dim', tail)}")
         elif t == "turn_end":
             m = e.get("message") or {}
-            n = (m.get("usage") or {}).get("output", 0)
+            u = m.get("usage") or {}
+            n = int(u.get("output", 0) or 0)
+            inp = int(u.get("input", 0) or 0)
+            cache = int(u.get("cacheRead", 0) or 0)
+            prompt_ctx = inp + cache
+            if prompt_ctx == 0 and u.get("totalTokens"):
+                prompt_ctx = max(0, int(u.get("totalTokens", 0) or 0) - n)
             out_tokens += n
             all_pieces += pieces
+            if LIVE and (prompt_ctx or n):
+                try: print(f"\x1eusage {label} {prompt_ctx} {cache} {n}", flush=True)
+                except (BrokenPipeError, OSError): pass
             if n and first_tok:
                 g = max(time.time() - first_tok, 1e-3); gen_time += g
-                pre = f"  prompt {first_tok - turn_start:4.1f}s" if turn_start else ""
+                parts = [f"{n / g:.1f} tok/s", f"{n:,} tok"]
+                if turn_start:
+                    parts.append(f"{first_tok - turn_start:.1f}s pp")
+                if prompt_ctx:
+                    parts.append(f"{fmt_k(prompt_ctx)} ctx")
+                    if cache > 0:
+                        parts.append(f"{round(100 * cache / prompt_ctx)}% kv")
                 flush("thinking"); flush("text")
-                say(c("ylw", f"⚡ {n / g:5.1f} tok/s  {n:5d} tok{pre}"))
+                say(c("ylw", "⚡ " + " · ".join(parts)))
             turn_start = first_tok = None
             txt = "".join(x.get("text", "") for x in (m.get("content") or []) if isinstance(x, dict) and x.get("type") == "text")
             if txt.strip(): last_text = txt.strip()
@@ -163,6 +200,14 @@ for line in sys.stdin:
         say(f"(feed: skipped an event: {ex})")
 
 el = time.time() - t0
-avg = f"  avg {out_tokens / gen_time:.1f} tok/s" if gen_time else ""
-say(f"done in {int(el // 60)}m{int(el % 60):02d}s  tools {tools}  output {out_tokens} tok  thinking ~{thinking // 4} tok{avg}")
+avg_tps = round(out_tokens / gen_time, 1) if gen_time else 0.0
+avg = f" · avg {avg_tps:.1f} tok/s" if gen_time else ""
+say(f"done in {int(el // 60)}m{int(el % 60):02d}s · {tools} tools · {out_tokens:,} out tok · ~{thinking // 4:,} think{avg}")
 flush("thinking"); flush("text")
+if log:
+    log.write(json.dumps({
+        "type": "pi_feed_summary", "label": label, "elapsedSec": round(el, 2),
+        "genSec": round(gen_time, 2), "avgTps": avg_tps, "outTokens": out_tokens,
+        "thinkingTokens": thinking // 4, "tools": tools,
+    }) + "\n")
+    log.close()
