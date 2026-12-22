@@ -100,7 +100,10 @@ if [ "${PI_DISCORD_RPC:-1}" != 0 ] && [ -f "$D/pi-discord-rpc.py" ]; then
 fi
 
 # The next step is decided from the files on disk, so pi-loop can resume at any point (after a stop, crash or Ctrl-C).
-done0=$(ls PLAN.done-*.md 2>/dev/null | wc -l); slice=$done0; planned=0; fixrounds=0
+done0=$(ls PLAN.done-*.md 2>/dev/null | wc -l)
+# A finished slice's PLAN.md isn't archived to PLAN.done-N.md until the next pi-plan starts — count it so resuming labels the next slice N+1.
+[ -f PLAN.md ] && [ "$(open_boxes)" = 0 ] && code_reviewed && done0=$((done0 + 1))
+slice=$done0; planned=0; fixrounds=0
 while :; do
   open=$(open_boxes)
   if [ ! -f PLAN.md ] || { [ "$open" = 0 ] && code_reviewed; }; then
