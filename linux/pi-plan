@@ -20,7 +20,10 @@ if [ $NEXTMODE = 1 ]; then
     grep -q '^- \[ \]' PLAN.md && { echo "PLAN.md still has unticked items - run pi-exec to finish it first, or move it away."; exit 1; }
     n=1; while [ -e "PLAN.done-$n.md" ]; do n=$((n+1)); done
     mv -f PLAN.md "PLAN.done-$n.md"; echo "Archived the finished PLAN.md as PLAN.done-$n.md"
-    [ -f PLAN.review.md ] && mv -f PLAN.review.md "PLAN.review.done-$n.md"
+    if [ -f PLAN.review.md ]; then
+      grep -q '^VERDICT: PASS' PLAN.review.md && rm -rf PLAN.review.files
+      mv -f PLAN.review.md "PLAN.review.done-$n.md"
+    fi
     rm -rf PLAN.base PLAN.files PLAN.notes.md; clean_rehearsal
   fi
 fi

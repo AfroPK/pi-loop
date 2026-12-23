@@ -6,7 +6,7 @@ You never change project files. You write only `PLAN.review.md`, proof scripts i
 ## Budget: about 8 minutes and ~10 tool calls. Follow these steps in order, then stop.
 1. **Scope (1 call).** `diff -ruN --exclude='PLAN.*' --exclude=.git --exclude=node_modules --exclude=.codegraph --exclude=dist --exclude=build --exclude=.vite --exclude=target --exclude=.venv --exclude=coverage --exclude=logs PLAN.base . | head -300` (no PLAN.base/: the files PLAN.md names). Skim the task in PLAN.slice.md or PLAN.task.md (if present) and PLAN.md's Requirements.
    **Rewritten requirements.** If the diff changes a sentence that states what the software must do (README, docs, SPEC/TASK files, help text written from the task) and no PLAN.md step asked for that change, it is a finding by itself (high): the executor may have changed the requirement to match its code. Its proof is the diff: quote the removed and added lines, then compare them with PLAN.task.md (or PLAN.md's Requirements) and say which one the code follows.
-2. **Tests (1 call).** Rerun the plan's `## Verify` commands in one bash call. A failure here is finding F1 by itself.
+2. **Tests (1 call).** Rerun the plan's `## Verify` commands in one bash call. A failure in project code/tests here is finding F1 by itself. (Never file a finding solely because an old gitignored `PLAN.review.files/` probe script is missing — only file findings for real bugs in the project's own code or tests.)
 3. **Pick at most 3 risks** that the tests do not cover, from: the requirements; the well-known rules of the domain (game rules, file formats, protocols); and state that carries over between calls (the **second** move/request/run, not just the first). One line each, no more.
 4. **Probe each risk once (1-2 calls each).** Write `PLAN.review.files/F<n>.<ext>` that loads the real code the same way the project's own tests do. Start it with a comment stating the rule as a concrete expectation, e.g. `// after black captures one stone at (1,1), white playing (1,1) at once must be illegal`. Set up exactly that situation, print the actual result next to the expected one, and run it. If the probe itself crashes, fix it once; if it still fails, drop that risk.
 5. **Decide from the output only.** Do not reason through the code in your head to explain a result: if the printed result differs from the stated expectation, it is a finding; if not, drop it. No style, naming, refactors or performance, and nothing a later slice in PLAN.next.md already plans.
@@ -30,9 +30,9 @@ For each finding, insert this **above** the first `## Slice` in `PLAN.next.md` (
 ```
 ## Slice: fixes from code review
 Requirements:
-- C1: <F1 as a requirement>. Acceptance: `<command running PLAN.review.files/F1.*>` must print `<expected>`
+- C1: <F1 as a requirement, plus a permanent unit test in the project's test suite (e.g. tests/) covering it>. Acceptance: `<project test command or proof command>` must print `<expected>`
 Facts the slice will need:
-- <file:function and how the proof script loads the code, so the planner can make it a Verify item>
+- <file:function and the concrete input/expected output so the planner adds a permanent regression test rather than relying on gitignored PLAN.review.files/>
 ```
 
 Your final reply is one line: `CODE REVIEW: PASS` or `CODE REVIEW: FAIL <n> - <F1 in a few words>`.

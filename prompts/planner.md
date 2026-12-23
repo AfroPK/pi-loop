@@ -78,7 +78,7 @@ Keep it under ~180 lines (about 6K tokens): the executor also needs room to work
 ## Verify
 - [ ] <bounded command> -> <exact expected output or log lines>
 ## Blockers
-(empty; the executor writes here if a step cannot be done)
+(LEAVE STRICTLY EMPTY — the executor writes here ONLY if a step cannot be done. Never write risks, notes, or caveats under ## Blockers; put those under ## Edge cases. Anything written under ## Blockers causes pi-loop to abort before the executor starts!)
 ## Follow-up
 (optional: work left for the next plan)
 ```

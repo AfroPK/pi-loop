@@ -9,7 +9,7 @@ MODEL_ID=${PI_REVIEW_SWAP_ID:-qwen4-35b-iq3xxs-local}; PI_MODEL=${PI_REVIEW_MODE
 [ -f PLAN.md ] || { echo "No PLAN.md in $PWD - nothing to review."; exit 1; }
 [ -d PLAN.base ] || echo "[pi-local] No PLAN.base/ snapshot - reviewing the whole project."
 ensure_server "$MODEL_ID" || exit 1
-rm -rf PLAN.review.files PLAN.review.md   # a new review starts clean
+rm -f PLAN.review.md   # keep PLAN.review.files/ intact so fix-slice Verify commands that reference prior proof scripts still pass
 prompt_args code-reviewer.md || exit 1
 run_pi code-review "${PI_CODE_REVIEW_TIMEOUT:-900}" --model "$PI_MODEL" --thinking "${PI_REVIEW_THINKING:-high}" --no-skills \
   --tools "$(tools read,grep,find,ls,write,edit,bash)" "${P[@]}" --name code-review "$@" "Review the code the executor produced for PLAN.md now."
