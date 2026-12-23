@@ -36,14 +36,14 @@ executor has not yet been through the executor benchmark below.
 
 ## Planner candidates
 
-Test: `pi-plan -p` in an empty folder with a small CLI + unittest task. The planner must write only PLAN.md.
+Test: `pi-plan -p` in an empty folder with a small CLI + unittest task. The planner must write only `.pi-loop/PLAN.md`.
 
 | Model | Result |
 |---|---|
-| Qwen3.8-27B ISTA IQ2_XS (dense) | PLAN.md only, 0 loops. Medium planned as well as xhigh and ~30% faster |
-| Swift 1.5 27B IQ2_XS (dense) | PLAN.md only, 0 loops. Same quality as the ISTA 27B; on trap prompts 5/21 runaways vs 9/21, and ~half the tokens on ambiguous prompts |
+| Qwen3.8-27B ISTA IQ2_XS (dense) | `.pi-loop/PLAN.md` only, 0 loops. Medium planned as well as xhigh and ~30% faster |
+| Swift 1.5 27B IQ2_XS (dense) | `.pi-loop/PLAN.md` only, 0 loops. Same quality as the ISTA 27B; on trap prompts 5/21 runaways vs 9/21, and ~half the tokens on ambiguous prompts |
 | Ornith 1.5 9B Q8 | **Failed 2/2**: wrote the code itself; in one run a 202-call tool loop |
-| Qwen3.6-35B-A3B (IQ3_XXS and AntiLoop) | **Failed**: ignored the PLAN.md-only rule and looped. A later run on stricter prompts did plan, but both overthink 7–9x vs Swift on reasoning tasks, and they don't fit fully in 12 GB |
+| Qwen3.6-35B-A3B (IQ3_XXS and AntiLoop) | **Failed**: ignored the `.pi-loop/PLAN.md`-only rule and looped. A later run on stricter prompts did plan, but both overthink 7–9x vs Swift on reasoning tasks, and they don't fit fully in 12 GB |
 
 Swift's card claims "58.5% fewer thinking tokens". That wasn't reproduced at this quant: +28% on short tasks and
 about equal on agent tasks. It was chosen for loop resistance, not speed.

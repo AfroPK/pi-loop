@@ -2,7 +2,7 @@
 """pi-loop-tui [pi-loop args]: full-screen view of a pi-loop run (curses; on Windows: pip install windows-curses).
 
 Left: the live agent feed (thinking, tool calls, results, tok/s), scrollable and searchable. Right: the plan's
-boxes, review verdicts, queued slices and stage times from the PLAN.* files (hidden on narrow windows; s toggles).
+boxes, review verdicts, queued slices and stage times from the .pi-loop/PLAN.* files (hidden on narrow windows; s toggles).
 Top: status, slice, the slice's four steps, model, tok/s, VRAM, elapsed time. Press ? for all keys.
   --cmd "..."        run another command instead of pi-loop (testing)
   --dump WxH ...     run to the end and print one plain-text frame (no terminal needed)

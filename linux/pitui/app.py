@@ -97,13 +97,13 @@ class Session:
             self.run.lines.append(f"── pi-loop exited ({rc}) · press q to close ──")
 
     def _poll_loop(self):
-        """Poll PLAN.* files, llama-swap and VRAM off the curses UI thread so scrolling/keys never stall."""
+        """Poll .pi-loop/PLAN.* files, llama-swap and VRAM off the curses UI thread so scrolling/keys never stall."""
         while not self._stop_poll.is_set():
             self.refresh_side(force=True)
             self._stop_poll.wait(1.0)
 
     def refresh_side(self, force=False):
-        """PLAN.* files, llama-swap and VRAM: at most once a second unless forced."""
+        """.pi-loop/PLAN.* files, llama-swap and VRAM: at most once a second unless forced."""
         now = time.time()
         if not force and now - self._side_t < 1:
             return

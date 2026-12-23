@@ -24,6 +24,34 @@ else PROMPTS="$_here/../prompts"; fi
 SWAP="${PI_SWAP_URL:-http://127.0.0.1:8080}"
 PI_BIN="${PI_BIN:-pi}"
 command -v "$PI_BIN" >/dev/null 2>&1 || PI_BIN=pi
+STATE=".pi-loop"
+
+migrate_legacy() {  # old layout kept PLAN.* in the project root; move them under .pi-loop/ once
+  [ -e "$STATE/PLAN.md" ] || [ -e "$STATE/PLAN.next.md" ] || [ -e "$STATE/PLAN.review.md" ] || [ -d "$STATE/PLAN.loop" ] && return 0
+  mkdir -p "$STATE"
+  local f
+  for f in PLAN.md PLAN.next.md PLAN.old.md PLAN.next.old.md PLAN.notes.md PLAN.task.md PLAN.slice.md PLAN.review.md \
+           PLAN.files PLAN.review.files PLAN.base PLAN.rehearsal PLAN.loop PLAN.done-*.md PLAN.review.done-*.md; do
+    if [ -e "$f" ] || [ -L "$f" ]; then mv -f "$f" "$STATE/"; fi
+  done
+}
+
+ensure_ignored() {  # keep .pi-loop/ out of git status/diffs in repos that do not ignore it yet
+  command -v git >/dev/null 2>&1 || return 0
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  git check-ignore -q "$STATE/" && return 0
+  local excl
+  excl=$(git rev-parse --git-path info/exclude 2>/dev/null) || return 0
+  [ -n "$excl" ] || return 0
+  mkdir -p "$(dirname "$excl")" 2>/dev/null || true
+  printf '\n# pi-loop state\n%s/\n' "$STATE" >> "$excl" 2>/dev/null || true
+}
+
+ensure_state() {  # create .pi-loop/, move legacy root PLAN.* in, and keep it git-ignored
+  migrate_legacy
+  mkdir -p "$STATE/PLAN.loop"
+  ensure_ignored
+}
 
 prompt_args() {  # prompt_args <role>.md -> sets P to --append-system-prompt for local-session, environment and the role
   local f; P=()
@@ -39,14 +67,15 @@ tools() {  # tools <comma list> -> the list plus PI_EXTRA_TOOLS
   if [ -n "${PI_EXTRA_TOOLS:-}" ]; then echo "$1,$PI_EXTRA_TOOLS"; else echo "$1"; fi
 }
 
-clean_rehearsal() {  # safely remove PLAN.rehearsal/ without following a Windows junction or symlinked node_modules
-  [ -d PLAN.rehearsal ] || return 0
-  if [ -L PLAN.rehearsal/node_modules ]; then
-    rm -f PLAN.rehearsal/node_modules
-  elif [ -d PLAN.rehearsal/node_modules ] && command -v cmd.exe >/dev/null 2>&1; then
-    cmd.exe //c rmdir "PLAN.rehearsal\\node_modules" >/dev/null 2>&1 || true
+clean_rehearsal() {  # safely remove .pi-loop/PLAN.rehearsal/ without following a Windows junction or symlinked node_modules
+  local d="$STATE/PLAN.rehearsal"
+  [ -d "$d" ] || return 0
+  if [ -L "$d/node_modules" ]; then
+    rm -f "$d/node_modules"
+  elif [ -d "$d/node_modules" ] && command -v cmd.exe >/dev/null 2>&1; then
+    cmd.exe //c rmdir "$STATE\\PLAN.rehearsal\\node_modules" >/dev/null 2>&1 || true
   fi
-  rm -rf PLAN.rehearsal
+  rm -rf "$d"
 }
 
 ensure_server() {  # ensure_server <llama-swap model id>; "none" = a cloud model, nothing to load
@@ -82,7 +111,7 @@ ensure_server() {  # ensure_server <llama-swap model id>; "none" = a cloud model
 
 run_pi() {  # run_pi <label> <timeout seconds, 0 = none> <pi args...>
   # Interactive: plain pi, no time limit. With -p (or under pi-loop, PI_FEED=1): hard time limit, and under pi-loop
-  # the JSON event stream is shown as one line per action (pi-feed.py) and saved to PLAN.loop/<time>-<label>.jsonl.
+  # the JSON event stream is shown as one line per action (pi-feed.py) and saved to .pi-loop/PLAN.loop/<time>-<label>.jsonl.
   local label="$1" t="$2" a batch=; shift 2
   for a in "$@"; do case "$a" in -p|--print) batch=1 ;; esac; done
   [ -n "$batch" ] || exec "$PI_BIN" "$@"
@@ -91,8 +120,8 @@ run_pi() {  # run_pi <label> <timeout seconds, 0 = none> <pi args...>
     extra+=(--bash-guard-auto-allow)
   fi
   if [ -n "${PI_FEED:-}" ]; then
-    mkdir -p PLAN.loop
-    local log="PLAN.loop/$(date +%m%d-%H%M%S)-$label.jsonl" rc
+    mkdir -p "$STATE/PLAN.loop"
+    local log="$STATE/PLAN.loop/$(date +%m%d-%H%M%S)-$label.jsonl" rc
     if [ "$t" -gt 0 ]; then timeout -k 15 "$t" "$PI_BIN" --mode json "${extra[@]}" "$@" < /dev/null; else "$PI_BIN" --mode json "${extra[@]}" "$@" < /dev/null; fi \
       | python3 "$_here/pi-feed.py" "$label" "$log"
     rc=${PIPESTATUS[0]}

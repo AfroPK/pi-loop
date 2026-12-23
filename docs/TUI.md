@@ -33,8 +33,8 @@ needs `pip install windows-curses`; on Linux and macOS it uses Python's built-in
 - **Header**: run status, slice, the slice's four steps (`✓` done, `●` now, `○` to do), current stage elapsed time and total run elapsed time.
 - **Telemetry strip**: model name (local provider prefixes stripped), live tok/s or active tool (`running bash…`, `running look…`, `reading prompt…`), live Dedicated VRAM on both **Windows** (native Win32 PDH via `ctypes`, ~0.01 ms/poll) and **Linux** (`amdgpu` sysfs), live **context fill** (`CTX 24.1K/128K (18%)`, yellow ≥65%, red ≥85%), **KV cache hit %** (`KV 94%`), plus compact plan progress and blocker when the side panel is hidden.
 - **Feed**: uniform 1-cell BMP glyphs (`·` thinking, `│` reply, `▸` bash, `◇` read, `+` write, `±` edit, `»` grep, `◉` look, `↗` web, `◈` mcp/codegraph, `✓` / `✗` results, `⚡` turn speed + context + KV%), short stage tags (`plan`, `rev`, `exec`, `c-rev`) deduplicated across consecutive lines, and one divider per stage.
-- **Side panel** (from `PLAN.md`, `PLAN.review.md`, `PLAN.next.md`, `PLAN.done-*.md`): budgeted height so long checklists never push `REVIEWS`, `QUEUE`, and `STAGES` off-screen (shows open items first + summary of remaining items). Shown from 96 columns; `s` toggles it.
-- **Responsive & flicker-free**: side polling (`PLAN.*`, `llama-swap`, VRAM) runs on a background thread so scrolling/keys never stall on HTTP timeouts, and frames only redraw when changed.
+- **Side panel** (from `.pi-loop/PLAN.md`, `.pi-loop/PLAN.review.md`, `.pi-loop/PLAN.next.md`, `.pi-loop/PLAN.done-*.md`): budgeted height so long checklists never push `REVIEWS`, `QUEUE`, and `STAGES` off-screen (shows open items first + summary of remaining items). Shown from 96 columns; `s` toggles it.
+- **Responsive & flicker-free**: side polling (`.pi-loop/PLAN.*`, `llama-swap`, VRAM) runs on a background thread so scrolling/keys never stall on HTTP timeouts, and frames only redraw when changed.
 
 ## Keys
 
@@ -68,7 +68,7 @@ Ctrl-C stops the loop without asking. Either way the terminal is restored and th
 
 | File | What |
 |---|---|
-| `model.py` | run state parsed from pi-loop's output (stages, live rate/tool, CTX/KV%, model), PLAN.* files, and Windows PDH / Linux sysfs VRAM; no curses |
+| `model.py` | run state parsed from pi-loop's output (stages, live rate/tool, CTX/KV%, model), `.pi-loop/PLAN.*` files, and Windows PDH / Linux sysfs VRAM; no curses |
 | `text.py` | display-width helpers: `width`, `clip`, `pad`, `wrap` |
 | `view.py` | `render(...)` → a canvas of text with roles; a pure function, so every frame can be checked as text |
 | `keys.py` | key → change of view state |

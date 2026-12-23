@@ -2,6 +2,7 @@
 Run from linux/:  python -m unittest discover -s pitui/tests"""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -164,6 +165,39 @@ class Model(unittest.TestCase):
         txt = "\n".join(frame(run, h=24, w=100).lines())
         self.assertIn("c-rev", txt)
         self.assertNotIn("code-r…", txt)
+
+
+class PlanFiles(unittest.TestCase):
+    def test_reads_state_from_pi_loop_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = os.path.join(d, ".pi-loop")
+            os.makedirs(st)
+            with open(os.path.join(st, "PLAN.md"), "w", encoding="utf-8") as f:
+                f.write("# Plan: Add widget\n- [x] 1. done\n- [ ] 2. open\nReviewed: no corrections\n"
+                        "## Blockers\n(none)\n## Follow-up\nsee .pi-loop/PLAN.next.md\n")
+            with open(os.path.join(st, "PLAN.review.md"), "w", encoding="utf-8") as f:
+                f.write("VERDICT: PASS\n")
+            with open(os.path.join(st, "PLAN.next.md"), "w", encoding="utf-8") as f:
+                f.write("## Slice 2: Next thing\n")
+            for n in (1, 2):
+                open(os.path.join(st, f"PLAN.done-{n}.md"), "w", encoding="utf-8").close()
+            p = model.read_plan(d)
+            self.assertTrue(p.exists)
+            self.assertEqual(p.title, "Add widget")
+            self.assertEqual(p.boxes, [(True, "1. done"), (False, "2. open")])
+            self.assertEqual(p.plan_review, "clean")
+            self.assertEqual(p.blocker, "")
+            self.assertEqual(p.code_review, "VERDICT: PASS")
+            self.assertEqual(p.queued, ["2: Next thing"])
+            self.assertEqual(p.finished, 2)
+
+    def test_legacy_root_plan_still_readable(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "PLAN.md"), "w", encoding="utf-8") as f:
+                f.write("# Plan: Legacy\n- [ ] 1. step\n")
+            p = model.read_plan(d)
+            self.assertTrue(p.exists)
+            self.assertEqual(p.title, "Legacy")
 
 
 class Keys(unittest.TestCase):

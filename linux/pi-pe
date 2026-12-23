@@ -1,24 +1,28 @@
 #!/usr/bin/env bash
-# One-shot planner/reviewer/executor: pi-plan writes PLAN.md non-interactively (medium), pi-review (fresh session,
-# medium) appends review corrections non-interactively, then pi-exec opens interactively (low) to carry it out.
-# When you leave pi-exec, pi-code-review checks the code it wrote (non-interactive) and queues proven fixes in PLAN.next.md.
+# One-shot planner/reviewer/executor: pi-plan writes .pi-loop/PLAN.md non-interactively (medium), pi-review (fresh
+# session, medium) appends review corrections non-interactively, then pi-exec opens interactively (low) to carry it out.
+# When you leave pi-exec, pi-code-review checks the code it wrote (non-interactive) and queues proven fixes in
+# .pi-loop/PLAN.next.md.
 # Usage: pi-pe "task description"   or   pi-pe TASK.md   (a file is passed to the planner and to the reviewer)
 set -u
 D="$(dirname "$(readlink -f "$0")")"
+source "$D/_common.sh"
 [ $# -ge 1 ] && [ -n "$1" ] || { echo 'Usage: pi-pe "task description"  or  pi-pe TASK.md'; exit 1; }
-# Keep the previous plan as PLAN.old.md so a stale PLAN.md is never executed
-[ -f PLAN.md ] && mv -f PLAN.md PLAN.old.md
-rm -rf PLAN.notes.md PLAN.files PLAN.rehearsal PLAN.base PLAN.review.md PLAN.review.files
+ensure_state
+# Keep the previous plan as .pi-loop/PLAN.old.md so a stale .pi-loop/PLAN.md is never executed
+[ -f "$STATE/PLAN.md" ] && mv -f "$STATE/PLAN.md" "$STATE/PLAN.old.md"
+rm -rf "$STATE/PLAN.notes.md" "$STATE/PLAN.files" "$STATE/PLAN.base" "$STATE/PLAN.review.md" "$STATE/PLAN.review.files"
+clean_rehearsal
 # A new task must not inherit slices left over from an older task
-[ -f PLAN.next.md ] && mv -f PLAN.next.md PLAN.next.old.md
-if [ -f "$1" ]; then cp -f "$1" PLAN.task.md; else printf '%s\n' "$1" > PLAN.task.md; fi
-"$D/pi-plan" -p "Plan the task described in PLAN.task.md (read it first)." || exit 1
-[ -f PLAN.md ] || { echo "Planner did not write PLAN.md - run pi-plan interactively to see why."; exit 1; }
-"$D/pi-review" PLAN.task.md -p || echo "Review failed - executing the unreviewed plan."
+[ -f "$STATE/PLAN.next.md" ] && mv -f "$STATE/PLAN.next.md" "$STATE/PLAN.next.old.md"
+if [ -f "$1" ]; then cp -f "$1" "$STATE/PLAN.task.md"; else printf '%s\n' "$1" > "$STATE/PLAN.task.md"; fi
+"$D/pi-plan" -p "Plan the task described in .pi-loop/PLAN.task.md (read it first)." || exit 1
+[ -f "$STATE/PLAN.md" ] || { echo "Planner did not write .pi-loop/PLAN.md - run pi-plan interactively to see why."; exit 1; }
+"$D/pi-review" "$STATE/PLAN.task.md" -p || echo "Review failed - executing the unreviewed plan."
 "$D/pi-exec" || exit 1
 "$D/pi-code-review" -p || { echo "Code review failed - run pi-code-review to see why."; exit 1; }
-if grep -q '^## Slice: fixes from code review' PLAN.next.md 2>/dev/null; then
-  echo "Code review found bugs: see PLAN.review.md. Run pi-plan (no task) to plan the fix slice."
+if grep -q '^## Slice: fixes from code review' "$STATE/PLAN.next.md" 2>/dev/null; then
+  echo "Code review found bugs: see .pi-loop/PLAN.review.md. Run pi-plan (no task) to plan the fix slice."
 else
-  echo "Code review: $(head -1 PLAN.review.md 2>/dev/null) (PLAN.review.md)."
+  echo "Code review: $(head -1 "$STATE/PLAN.review.md" 2>/dev/null) (.pi-loop/PLAN.review.md)."
 fi

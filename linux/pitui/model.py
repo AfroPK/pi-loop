@@ -1,4 +1,4 @@
-"""Domain state for pi-loop-tui: what the run is doing, parsed from pi-loop's output and the PLAN.* files.
+"""Domain state for pi-loop-tui: what the run is doing, parsed from pi-loop's output and the .pi-loop/PLAN.* files.
 No curses and no drawing in here; every function that needs the time takes `now`."""
 import atexit
 import glob
@@ -219,14 +219,14 @@ def short_dur(sec):
     return f"{sec // 60}m{sec % 60:02d}s"
 
 
-# ---------------------------------------------------------------- PLAN.* files (side panel)
+# ---------------------------------------------------------------- .pi-loop/PLAN.* files (side panel)
 @dataclass
 class PlanInfo:
     title: str = ""
     boxes: list = field(default_factory=list)       # [(done, text)]
     plan_review: str = ""                            # "" | "corrections" | "clean"
     blocker: str = ""
-    code_review: str = ""                            # first line of PLAN.review.md
+    code_review: str = ""                            # first line of .pi-loop/PLAN.review.md
     queued: list = field(default_factory=list)
     finished: int = 0
     exists: bool = False
@@ -239,14 +239,18 @@ BLANK_BLOCKER = re.compile(
 
 def _read(p):
     try:
-        return open(p, encoding="utf-8", errors="replace").read()
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read()
     except OSError:
         return ""
 
 
 def read_plan(folder="."):
     info = PlanInfo()
-    plan = _read(os.path.join(folder, "PLAN.md"))
+    state = os.path.join(folder, ".pi-loop")
+    if not os.path.isdir(state):
+        state = folder   # legacy root layout (or no state yet)
+    plan = _read(os.path.join(state, "PLAN.md"))
     if plan:
         info.exists = True
         info.title = (plan.splitlines() or [""])[0].lstrip("# ").replace("Plan: ", "").strip()
@@ -259,11 +263,11 @@ def read_plan(folder="."):
         if blk:
             real = [l.strip() for l in blk.group(1).splitlines() if l.strip() and not BLANK_BLOCKER.match(l)]
             info.blocker = real[0] if real else ""
-    rev = _read(os.path.join(folder, "PLAN.review.md"))
+    rev = _read(os.path.join(state, "PLAN.review.md"))
     vm = re.search(r"^VERDICT:.*$", rev, re.M)
     info.code_review = vm.group(0).strip() if vm else (rev.splitlines() or [""])[0].strip()
-    info.queued = [q.strip() for q in re.findall(r"^#{1,4} *Slice:? *(.*)$", _read(os.path.join(folder, "PLAN.next.md")), re.M)]
-    info.finished = len(glob.glob(os.path.join(folder, "PLAN.done-*.md")))
+    info.queued = [q.strip() for q in re.findall(r"^#{1,4} *Slice:? *(.*)$", _read(os.path.join(state, "PLAN.next.md")), re.M)]
+    info.finished = len(glob.glob(os.path.join(state, "PLAN.done-*.md")))
     return info
 
 

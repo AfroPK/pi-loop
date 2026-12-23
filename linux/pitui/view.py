@@ -378,7 +378,7 @@ def side_rows(run, plan, now, w, max_h=40):
 
     if not plan.exists:
         head("PLAN")
-        out.append([("No PLAN.md yet — planner", "muted")])
+        out.append([("No .pi-loop/PLAN.md — planner", "muted")])
         out.append([("writes it in stage 1.", "muted")])
     else:
         done = sum(1 for d, _ in plan.boxes if d)

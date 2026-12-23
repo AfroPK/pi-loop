@@ -103,8 +103,8 @@ composing = None   # [tool name, start time, pieces at start, last report time]
 def live(kind, rate=0.0, toks=0):
     try: print(f"\x1elive {label} {kind} {rate:.1f} {toks}", flush=True)
     except (BrokenPipeError, OSError): pass
-# Live Discord Rich Presence state writer (PLAN.loop/.rpc.json) — silent no-op if disabled/unavailable.
-RPC_FILE = os.path.join("PLAN.loop", ".rpc.json")
+# Live Discord Rich Presence state writer (.pi-loop/PLAN.loop/.rpc.json) — silent no-op if disabled/unavailable.
+RPC_FILE = os.path.join(".pi-loop", "PLAN.loop", ".rpc.json")
 RPC_ON = os.environ.get("PI_DISCORD_RPC", "1") not in ("0", "false", "off", "no")
 rpc_turns = 0
 def rpc_update(**fields):
@@ -114,7 +114,7 @@ def rpc_update(**fields):
         try: cur = json.load(open(RPC_FILE, encoding="utf-8"))
         except Exception: pass
         cur.update({k: v for k, v in fields.items() if v is not None})
-        os.makedirs("PLAN.loop", exist_ok=True)
+        os.makedirs(os.path.dirname(RPC_FILE), exist_ok=True)
         tmp = f"{RPC_FILE}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(cur, f)
         os.replace(tmp, RPC_FILE)

@@ -3,7 +3,7 @@
 
 Works with both plain `pi-loop` and `pi-loop --tui` on Windows (named pipe \\\\.\\pipe\\discord-ipc-0..9)
 and Linux/macOS (UNIX domain socket). Silently idles if Discord is closed and reconnects automatically.
-Reads live state from PLAN.loop/.rpc.json + PLAN.md checklist boxes; clears presence cleanly on exit.
+Reads live state from .pi-loop/PLAN.loop/.rpc.json + .pi-loop/PLAN.md checklist boxes; clears presence cleanly on exit.
 
 Env vars:
   PI_DISCORD_CLIENT_ID  Discord Application Client ID (defaults to the public pi-loop app ID)
@@ -231,7 +231,10 @@ class DiscordIPC:
 
 def read_boxes(folder):
     try:
-        txt = open(os.path.join(folder, "PLAN.md"), encoding="utf-8", errors="replace").read()
+        p = os.path.join(folder, ".pi-loop", "PLAN.md")
+        if not os.path.exists(p):
+            p = os.path.join(folder, "PLAN.md")   # legacy root layout
+        txt = open(p, encoding="utf-8", errors="replace").read()
     except OSError:
         return 0, 0
     boxes = re.findall(r"^- \[([ xX])\] ", txt, re.M)
@@ -257,7 +260,7 @@ def build_activity(folder, t0, rpc_state):
         det_parts.append(stage)
     details = " · ".join(det_parts)[:128]
 
-    # Line 2 (state): live turn counter + current action/tool + PLAN.md checklist progress
+    # Line 2 (state): live turn counter + current action/tool + .pi-loop/PLAN.md checklist progress
     st_parts = []
     if turns > 0:
         st_parts.append(f"Turn {turns}")
@@ -287,7 +290,9 @@ def build_activity(folder, t0, rpc_state):
 
 
 def load_rpc_state(folder):
-    p = os.path.join(folder, "PLAN.loop", ".rpc.json")
+    p = os.path.join(folder, ".pi-loop", "PLAN.loop", ".rpc.json")
+    if not os.path.exists(p):
+        p = os.path.join(folder, "PLAN.loop", ".rpc.json")   # legacy root layout
     try:
         return json.load(open(p, encoding="utf-8"))
     except Exception:
@@ -307,7 +312,11 @@ def main():
     folder = sys.argv[2] if len(sys.argv) > 2 else os.getcwd()
     t0 = int(float(sys.argv[3])) if len(sys.argv) > 3 else int(time.time())
     once = "--once" in sys.argv
-    alive_file = os.path.join(folder, "PLAN.loop", ".rpc.alive")
+    alive_file = os.path.join(folder, ".pi-loop", "PLAN.loop", ".rpc.alive")
+    if not os.path.exists(alive_file):
+        legacy_alive = os.path.join(folder, "PLAN.loop", ".rpc.alive")
+        if os.path.exists(legacy_alive):
+            alive_file = legacy_alive
     use_alive = os.path.exists(alive_file)
 
     stop = False
