@@ -49,7 +49,8 @@ needs `pip install windows-curses`; on Linux and macOS it uses Python's built-in
 | Esc | clear the search |
 | t | thinking: full → short (one line per block) → off |
 | s | show / hide the side panel |
-| mouse wheel | scroll (where the terminal sends wheel events) |
+| mouse wheel | scroll 3 lines (works alongside ↑ ↓) |
+| mouse drag | highlight & auto-copy text (pane-aware: feed or side panel); `c` / right-click re-copies, `Esc` or click clears |
 | ? | key help |
 | q | stop the loop (asks first while it runs). Plain `pi-loop` in the same folder resumes it. |
 

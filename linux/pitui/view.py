@@ -42,7 +42,57 @@ class UI:
     last_side_auto: bool = True     # whether the side panel shows at the current width
     last_rows: int = 0
     feed_h: int = 0
+    feed_top: int = 3
+    feed_bottom: int = 0
+    div_x: int = None               # column of vertical divider when side panel is shown
+    sel_start: tuple = None         # (y, x) anchor of mouse drag selection
+    sel_end: tuple = None           # (y, x) active end of mouse drag selection
+    sel_bounds: tuple = None        # (min_x, max_x) pane clamp for active selection
+    dragging: bool = False
+    toast: str = ""                 # brief status message in footer (e.g. "✓ copied 42 chars")
+    toast_until: float = 0.0
     matches: list = field(default_factory=list)   # filled by render: row index of each match line start
+
+
+def clear_selection(ui):
+    ui.sel_start = ui.sel_end = ui.sel_bounds = None
+    ui.dragging = False
+
+
+def sel_ordered(ui):
+    """Normalized ((y0, x0), (y1, x1), (min_x, max_x)) or None when no multi-cell selection exists."""
+    if not ui.sel_start or not ui.sel_end or ui.sel_start == ui.sel_end:
+        return None
+    a, b = ui.sel_start, ui.sel_end
+    if a > b:
+        a, b = b, a
+    return a, b, ui.sel_bounds
+
+
+def selected_text(cv, ui):
+    """Extract the plain text currently highlighted on `cv` (pane-clamped, wide-char safe)."""
+    sel = sel_ordered(ui)
+    if not sel or cv is None:
+        return ""
+    (y0, x0), (y1, x1), bounds = sel
+    min_x, max_x = bounds if bounds else (0, cv.w - 1)
+    min_x = max(0, min(min_x, cv.w - 1))
+    max_x = max(min_x, min(max_x, cv.w - 1))
+    y0 = max(0, min(y0, cv.h - 1))
+    y1 = max(0, min(y1, cv.h - 1))
+    lines = []
+    for y in range(y0, y1 + 1):
+        c0 = max(min_x, x0) if y == y0 else min_x
+        c1 = min(max_x, x1) if y == y1 else max_x
+        if c0 > c1:
+            continue
+        row = cv.cells[y]
+        # Include the left half if selection starts on the trailing cell of a wide glyph.
+        if c0 > min_x and row[c0] is None:
+            c0 -= 1
+        chars = [row[x] for x in range(c0, c1 + 1) if row[x] is not None]
+        lines.append("".join(chars).rstrip())
+    return "\n".join(lines).strip("\n")
 
 
 # ---------------------------------------------------------------- canvas
@@ -417,14 +467,16 @@ def side_rows(run, plan, now, w, max_h=40):
     return out
 
 
-def footer(ui, run, w):
+def footer(ui, run, w, now=0.0):
     if ui.searching:
         return [(" / ", "key"), (ui.draft + "▏", "strong"), ("   Enter search · Esc cancel", "muted")], []
     hints = [("?", "help"), ("q", "close" if run.status != "running" else "quit"), ("t", "think:" + THINK[ui.think]),
-             ("/", "search"), ("s", "panel"), ("↑↓", "scroll")]
+             ("/", "search"), ("s", "panel"), ("↑↓/wheel", "scroll"), ("drag", "copy")]
     if ui.query:
         hints.insert(4, ("n/N", "next/prev"))
     right = []
+    if ui.toast and now < ui.toast_until:
+        right += [(ui.toast, "success"), ("   ", "base")]
     if ui.query:
         total = len(ui.matches)
         cur = ui.match + 1 if total and ui.match >= 0 else 0
@@ -464,7 +516,8 @@ HELP = [
     ("↑ ↓  k j", "scroll one line"), ("PgUp PgDn", "scroll one page"), ("Home  g", "oldest line"),
     ("End  G  f", "newest line, follow live output"), ("/", "search the feed, Enter to apply"),
     ("n  N", "next / previous match"), ("Esc", "clear search, close this help"),
-    ("t", "thinking: full → short → off"), ("s", "show / hide the side panel"), ("mouse wheel", "scroll"),
+    ("t", "thinking: full → short → off"), ("s", "show / hide the side panel"),
+    ("mouse wheel", "scroll (works alongside ↑ ↓)"), ("mouse drag", "highlight & auto-copy text (c / right-click re-copies)"),
     ("?", "this help"), ("q", "stop the loop (asks first); plain pi-loop resumes it"),
 ]
 
@@ -495,6 +548,8 @@ def render(run, plan, side, ui, h, w, now):
 
     # feed
     top, bottom = 3, h - 2
+    ui.feed_top, ui.feed_bottom = top, bottom
+    ui.div_x = div if show_side else None
     view_h = bottom - top
     rows = feed_rows(run, ui, fw)
     ui.matches = [i for i, r in enumerate(rows) if r[2] and (i == 0 or rows[i - 1][1] != r[1])]
@@ -548,7 +603,7 @@ def render(run, plan, side, ui, h, w, now):
         cv.put(bottom, div, "┴", "rule")
 
     # footer
-    fl, fr = footer(ui, run, w)
+    fl, fr = footer(ui, run, w, now)
     cv.segs(h - 1, 0, fl, w - seg_width(fr))
     cv.segs(h - 1, w - seg_width(fr), fr)
 

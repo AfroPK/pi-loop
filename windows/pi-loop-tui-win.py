@@ -62,7 +62,9 @@ class _Screen:
                     _k32.CloseHandle(wintypes.HANDLE(h)); return
                 self._cin, self._cin_orig = h, mode.value
                 atexit.register(self._restore_mouse)
-            new_mode = (self._cin_orig | 0x0010 | 0x0080) & ~0x0040
+            cur = wintypes.DWORD(self._cin_orig)
+            _k32.GetConsoleMode(wintypes.HANDLE(self._cin), ctypes.byref(cur))
+            new_mode = (cur.value | 0x0010 | 0x0080) & ~0x0040
             _k32.SetConsoleMode(wintypes.HANDLE(self._cin), new_mode)
         except Exception:
             pass

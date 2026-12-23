@@ -4,9 +4,11 @@ Terminal contract: alternate screen via curses.wrapper (restored on every exit, 
 when the terminal has it and NO_COLOR / TERM=dumb are not set, and every state also has a symbol or word, so
 nothing depends on colour alone. curses.wrapper, subprocess.Popen and os.killpg are looked up at call time so
 windows/pi-loop-tui-win.py can patch them."""
+import base64
 import curses
 import locale
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -129,8 +131,62 @@ class Session:
                 pass
 
 
+# ---------------------------------------------------------------- clipboard
+def copy_clipboard(text):
+    """Copy `text` to the OS clipboard (native Win32 Unicode API on Windows; pbcopy/wl-copy/xclip/OSC52 elsewhere)."""
+    if not text:
+        return False
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+            k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+            k32.GlobalAlloc.restype = wintypes.HGLOBAL
+            k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+            k32.GlobalLock.restype = ctypes.c_void_p
+            k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+            u32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+            u32.SetClipboardData.restype = wintypes.HANDLE
+            raw = (text + "\x00").encode("utf-16-le")
+            if u32.OpenClipboard(None):
+                try:
+                    u32.EmptyClipboard()
+                    hmem = k32.GlobalAlloc(0x0002, len(raw))
+                    if hmem:
+                        ptr = k32.GlobalLock(hmem)
+                        if ptr:
+                            ctypes.memmove(ptr, raw, len(raw))
+                            k32.GlobalUnlock(hmem)
+                            if u32.SetClipboardData(13, hmem):     # CF_UNICODETEXT
+                                return True
+                finally:
+                    u32.CloseClipboard()
+        except Exception:
+            pass
+        try:
+            subprocess.run(["clip.exe"], input=text.encode("utf-16-le"), check=True)
+            return True
+        except Exception:
+            return False
+    for cmd in (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
+        if shutil.which(cmd[0]):
+            try:
+                subprocess.run(cmd, input=text.encode("utf-8"), check=True)
+                return True
+            except Exception:
+                pass
+    try:                                                           # OSC 52 fallback (works over SSH/modern terminals)
+        b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
+        sys.stdout.write(f"\x1b]52;c;{b64}\x07")
+        sys.stdout.flush()
+        return True
+    except Exception:
+        return False
+
+
 # ---------------------------------------------------------------- drawing
-def blit(scr, cv, attrs):
+def blit(scr, cv, attrs, ui=None):
     scr.erase()
     for y, x, text, role in cv.ops:
         if y == cv.h - 1:                                  # never write the bottom-right cell (it scrolls)
@@ -141,6 +197,40 @@ def blit(scr, cv, attrs):
             scr.addstr(y, x, text, attrs.get(role, 0))
         except curses.error:
             pass
+    sel = view.sel_ordered(ui) if ui is not None else None
+    if sel:
+        (y0, x0), (y1, x1), bounds = sel
+        min_x, max_x = bounds if bounds else (0, cv.w - 1)
+        min_x = max(0, min(min_x, cv.w - 1))
+        max_x = max(min_x, min(max_x, cv.w - 1))
+        for y in range(max(0, y0), min(cv.h - 1, y1) + 1):
+            c0 = max(min_x, x0) if y == y0 else min_x
+            c1 = min(max_x, x1) if y == y1 else max_x
+            if y == cv.h - 1:
+                c1 = min(c1, cv.w - 2)
+            if c0 > c1:
+                continue
+            row, rroles = cv.cells[y], cv.roles[y]
+            if c0 > min_x and row[c0] is None:
+                c0 -= 1
+            x = c0
+            while x <= c1:
+                ch = row[x]
+                if ch is None:
+                    x += 1
+                    continue
+                role = rroles[x]
+                start_x = x
+                buf = []
+                while x <= c1 and rroles[x] == role:
+                    if row[x] is not None:
+                        buf.append(row[x])
+                    x += 1
+                if buf:
+                    try:
+                        scr.addstr(y, start_x, "".join(buf), attrs.get(role, 0) | curses.A_REVERSE)
+                    except curses.error:
+                        pass
     scr.refresh()
 
 
@@ -153,7 +243,8 @@ def loop(scr, sess):
     scr.timeout(200)
     attrs = theme(use_color())
     try:
-        curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        mask = curses.ALL_MOUSE_EVENTS | getattr(curses, "REPORT_MOUSE_POSITION", 0)
+        curses.mousemask(mask)
         curses.mouseinterval(0)
         if hasattr(scr, "_enable_mouse"):
             scr._enable_mouse()
@@ -164,15 +255,16 @@ def loop(scr, sess):
     while True:
         h, w = scr.getmaxyx()
         cv = sess.frame(ui, h, w)
-        sig = (h, w, tuple(cv.ops))
+        sig = (h, w, tuple(cv.ops), ui.sel_start, ui.sel_end, ui.sel_bounds)
         if sig != last_sig:
-            blit(scr, cv, attrs)
+            blit(scr, cv, attrs, ui)
             last_sig = sig
         k = scr.getch()
         mouse = None
         if k == curses.KEY_MOUSE:
             try:
-                mouse = curses.getmouse()[4]
+                _, mx, my, _, bstate = curses.getmouse()
+                mouse = (mx, my, bstate)
             except curses.error:
                 continue
         if k == curses.KEY_RESIZE:
@@ -180,8 +272,16 @@ def loop(scr, sess):
             continue
         with sess.lock:
             status = sess.run.status
-        if keys.handle(ui, k, status, mouse) == "quit":
+        action = keys.handle(ui, k, status, mouse, (h, w))
+        if action == "quit":
             return
+        if action == "copy":
+            txt = view.selected_text(cv, ui)
+            if txt and copy_clipboard(txt):
+                nlines = txt.count("\n") + 1
+                ui.toast = f"✓ copied {nlines} lines ({len(txt)} chars)" if nlines > 1 else f"✓ copied {len(txt)} chars"
+                ui.toast_until = time.time() + 2.5
+                last_sig = None
 
 
 # ---------------------------------------------------------------- entry

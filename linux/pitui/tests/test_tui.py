@@ -226,6 +226,40 @@ class Keys(unittest.TestCase):
         self.press("s")
         self.assertIs(self.ui.side, False)              # 100 wide shows the panel, so s hides it
 
+    def test_mouse_wheel_and_arrows_together(self):
+        # Scroll up with mouse wheel, fine-tune with arrow keys, scroll back with wheel + down arrow
+        keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", (10, 5, keys.WHEEL_UP), (30, 100))
+        self.assertFalse(self.ui.follow)
+        self.assertEqual(self.ui.scroll, 3)
+        keys.handle(self.ui, keys.curses.KEY_UP, "running")
+        self.assertEqual(self.ui.scroll, 4)
+        keys.handle(self.ui, keys.curses.KEY_DOWN, "running")
+        self.assertEqual(self.ui.scroll, 3)
+        keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", (10, 5, keys.WHEEL_DOWN), (30, 100))
+        self.assertTrue(self.ui.follow)
+        self.assertEqual(self.ui.scroll, 0)
+
+    def test_mouse_drag_highlight_and_copy_pane_clamped(self):
+        cv = frame(self.run, self.ui)
+        self.assertIsNotNone(self.ui.div_x)
+        # Drag across 2 feed rows and past the divider: should clamp to the left feed pane only
+        act = keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", (2, 3, keys.BUTTON1_PRESSED), (cv.h, cv.w))
+        self.assertIsNone(act)
+        act = keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", (cv.w - 2, 4, keys.REPORT_MOUSE_POSITION), (cv.h, cv.w))
+        self.assertIsNone(act)
+        self.assertFalse(self.ui.follow)                 # dragging pauses live follow so text stays put
+        act = keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", (cv.w - 2, 4, keys.BUTTON1_RELEASED), (cv.h, cv.w))
+        self.assertEqual(act, "copy")
+        txt = view.selected_text(cv, self.ui)
+        self.assertTrue(len(txt) > 0)
+        self.assertNotIn("PLAN", txt)                    # side panel not scooped into feed selection
+        self.assertNotIn("│", txt.split("\n")[0][-2:])
+        # Right-click and 'c' re-copy active selection; Esc clears selection without clearing search
+        self.assertEqual(keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", (5, 4, keys.BUTTON3_PRESSED), (cv.h, cv.w)), "copy")
+        self.assertEqual(keys.handle(self.ui, ord("c"), "running"), "copy")
+        keys.handle(self.ui, 27, "running")
+        self.assertIsNone(view.sel_ordered(self.ui))
+
     def test_mouse_wheel_scrolls(self):
         keys.handle(self.ui, keys.curses.KEY_MOUSE, "running", keys.WHEEL_UP)
         self.assertFalse(self.ui.follow)
