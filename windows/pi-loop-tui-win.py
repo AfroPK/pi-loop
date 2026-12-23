@@ -46,13 +46,34 @@ class _Screen:
     _con = None
     _cin = None
     _cin_orig = None
+    _vt_mouse = False
     def __init__(self, scr):
         self._scr = scr
         self._enable_mouse()
+    def _write_vt(self, seq):
+        """Send a VT control sequence directly to CONOUT$ with ENABLE_VIRTUAL_TERMINAL_PROCESSING (0x0004)."""
+        try:
+            h = _k32.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)
+            if h in (None, 0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF): return False
+            try:
+                mode = wintypes.DWORD(0)
+                had = _k32.GetConsoleMode(wintypes.HANDLE(h), ctypes.byref(mode))
+                if had and not (mode.value & 0x0004):
+                    _k32.SetConsoleMode(wintypes.HANDLE(h), mode.value | 0x0004)
+                written = wintypes.DWORD(0)
+                _k32.WriteConsoleW(wintypes.HANDLE(h), ctypes.c_wchar_p(seq), len(seq), ctypes.byref(written), None)
+                if had and not (mode.value & 0x0004):
+                    _k32.SetConsoleMode(wintypes.HANDLE(h), mode.value)
+                return True
+            finally:
+                _k32.CloseHandle(wintypes.HANDLE(h))
+        except Exception:
+            return False
     def _enable_mouse(self):
-        # Windows Terminal / conhost leaves ENABLE_QUICK_EDIT_MODE (0x0040) on by default, which intercepts
-        # mouse wheel & clicks before PDCurses ever sees them. Enable ENABLE_MOUSE_INPUT (0x0010) +
-        # ENABLE_EXTENDED_FLAGS (0x0080) and clear QuickEdit; restore the original console mode on exit.
+        # Windows Terminal (ConPTY) only forwards mouse wheel & drag events instead of scrolling its own
+        # scrollback buffer when it receives VT mouse-tracking DECSET (?1000h/?1002h/?1006h) on CONOUT$;
+        # ConPTY then translates those SGR mouse events into Win32 MOUSE_EVENT records on CONIN$ for PDCurses
+        # (requiring ENABLE_MOUSE_INPUT 0x0010, QuickEdit 0x0040 off, and VT_INPUT 0x0200 off).
         try:
             if self._cin is None:
                 h = _k32.CreateFileW("CONIN$", 0xC0000000, 3, None, 3, 0, None)
@@ -64,11 +85,16 @@ class _Screen:
                 atexit.register(self._restore_mouse)
             cur = wintypes.DWORD(self._cin_orig)
             _k32.GetConsoleMode(wintypes.HANDLE(self._cin), ctypes.byref(cur))
-            new_mode = (cur.value | 0x0010 | 0x0080) & ~0x0040
+            new_mode = (cur.value | 0x0010 | 0x0080) & ~0x0040 & ~0x0200
             _k32.SetConsoleMode(wintypes.HANDLE(self._cin), new_mode)
+            if self._write_vt("\x1b[?1000h\x1b[?1002h\x1b[?1006h"):
+                self._vt_mouse = True
         except Exception:
             pass
     def _restore_mouse(self):
+        if self._vt_mouse:
+            self._write_vt("\x1b[?1006l\x1b[?1002l\x1b[?1000l")
+            self._vt_mouse = False
         if self._cin is not None:
             try:
                 if self._cin_orig is not None:
@@ -100,7 +126,15 @@ class _Screen:
         if k == curses.KEY_RESIZE: self.getmaxyx(); return -1
         return k
 _wrapper = curses.wrapper
-curses.wrapper = lambda fn, *a, **k: _wrapper(lambda scr, *a2, **k2: fn(_Screen(scr), *a2, **k2), *a, **k)
+def _win_wrapper(fn, *a, **k):
+    def _run(scr, *a2, **k2):
+        w = _Screen(scr)
+        try:
+            return fn(w, *a2, **k2)
+        finally:
+            w._restore_mouse()
+    return _wrapper(_run, *a, **k)
+curses.wrapper = _win_wrapper
 
 sys.argv = [TUI] + sys.argv[1:]
 runpy.run_path(TUI, run_name="__main__")
