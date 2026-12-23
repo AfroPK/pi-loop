@@ -87,13 +87,13 @@ class _Screen:
             _k32.GetConsoleMode(wintypes.HANDLE(self._cin), ctypes.byref(cur))
             new_mode = (cur.value | 0x0010 | 0x0080) & ~0x0040 & ~0x0200
             _k32.SetConsoleMode(wintypes.HANDLE(self._cin), new_mode)
-            if self._write_vt("\x1b[?1000h\x1b[?1002h\x1b[?1006h"):
+            if self._write_vt("\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1006h"):
                 self._vt_mouse = True
         except Exception:
             pass
     def _restore_mouse(self):
         if self._vt_mouse:
-            self._write_vt("\x1b[?1006l\x1b[?1002l\x1b[?1000l")
+            self._write_vt("\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1049l")
             self._vt_mouse = False
         if self._cin is not None:
             try:
@@ -120,7 +120,22 @@ class _Screen:
             try: curses.resize_term(*size); self._scr.clear()
             except curses.error: pass
         return self._scr.getmaxyx()
+    def _ensure_mouse(self):
+        # Child processes in the same Windows console (e.g. Git Bash / node / pi-bolt) can reset CONIN$
+        # back to QuickEdit (0x0040) or drop ENABLE_MOUSE_INPUT (0x0010); self-heal immediately if drifted.
+        if self._cin is None:
+            return
+        try:
+            cur = wintypes.DWORD(0)
+            if _k32.GetConsoleMode(wintypes.HANDLE(self._cin), ctypes.byref(cur)):
+                if (cur.value & 0x0040) or (cur.value & 0x0200) or not (cur.value & 0x0010):
+                    new_mode = (cur.value | 0x0010 | 0x0080) & ~0x0040 & ~0x0200
+                    _k32.SetConsoleMode(wintypes.HANDLE(self._cin), new_mode)
+                    self._write_vt("\x1b[?1000h\x1b[?1002h\x1b[?1006h")
+        except Exception:
+            pass
     def getch(self, *a):
+        self._ensure_mouse()
         k = self._scr.getch(*a)
         if k == 3: raise KeyboardInterrupt
         if k == curses.KEY_RESIZE: self.getmaxyx(); return -1

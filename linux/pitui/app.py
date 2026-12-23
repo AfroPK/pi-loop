@@ -77,8 +77,8 @@ class Session:
         self.plan = model.PlanInfo()
         self._side_t = 0
         self._stop_poll = threading.Event()
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-                                     start_new_session=True,
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, bufsize=1, start_new_session=True,
                                      env=dict(os.environ, PYTHONUNBUFFERED="1", NO_COLOR="1", PI_FEED_LIVE="1"))
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()

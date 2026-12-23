@@ -147,7 +147,7 @@ def handle(ui, key, run_status, mouse=None, size=None):
                 ui.sel_start = pos
                 ui.sel_end = pos
                 ui.dragging = True
-            elif ui.dragging and (bstate & (REPORT_MOUSE_POSITION | BUTTON1_PRESSED)):
+            elif ui.dragging and (bstate == 0 or (bstate & (REPORT_MOUSE_POSITION | BUTTON1_PRESSED))):
                 pos = _clamp_pos(ui, my, mx, h, w)
                 ui.sel_end = pos
                 if pos != ui.sel_start and ui.follow:
